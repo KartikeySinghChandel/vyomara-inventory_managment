@@ -1,0 +1,45 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        ink: '#1C1D1F',
+        'ink-soft': '#2E3238',
+        muted: '#6B7280',
+        paper: '#F8F9FB',
+        surface: '#FFFFFF',
+        well: '#F1F2F4',
+        line: '#E6E8EC',
+        'line-strong': '#CAD0D9',
+        primary: '#202124',
+        'primary-hover': '#2E3238',
+        accent: '#1658F0',
+        'accent-strong': '#0E45C8',
+        'accent-ink': '#FFFFFF',
+        'accent-soft': '#EEF3FF',
+        danger: '#C0362C',
+        'danger-soft': '#FEF2F1',
+        ok: '#087443',
+        'ok-soft': '#EBF9F1',
+        warn: '#9A4B07',
+        'warn-soft': '#FFF7E8',
+        'doc-ink': '#111111',
+        'doc-head': '#EEF3FA',
+        'doc-line': '#B9C9DD',
+        'doc-rule': '#2F64A8',
+      },
+      fontFamily: {
+        sans: ['var(--font-body)'],
+        mono: ['var(--font-mono)'],
+        doc: ['var(--font-doc)'],
+      },
+      boxShadow: {
+        card: '0 1px 2px rgba(16, 24, 40, 0.04)',
+        pop: '0 8px 30px -12px rgba(16, 24, 40, 0.18)',
+        modal: '0 30px 80px -30px rgba(30, 40, 90, 0.35), 0 2px 6px rgba(16, 24, 40, 0.06)',
+      },
+    },
+  },
+  plugins: [],
+};

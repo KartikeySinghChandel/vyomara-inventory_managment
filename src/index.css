@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Exact design tokens extracted from Vyomara IntelliCRM (intellicrm.vyomaraerp.online) */
+:root {
+  --color-ink: #1C1D1F;
+  --color-ink-soft: #2E3238;
+  --color-muted: #6B7280;
+  --color-paper: #F8F9FB;
+  --color-surface: #FFFFFF;
+  --color-well: #F1F2F4;
+  --color-line: #E6E8EC;
+  --color-line-strong: #CAD0D9;
+  --color-primary: #202124;
+  --color-primary-hover: #2E3238;
+  --color-accent: #1658F0;
+  --color-accent-strong: #0E45C8;
+  --color-accent-ink: #FFFFFF;
+  --color-accent-soft: #EEF3FF;
+  --color-danger: #C0362C;
+  --color-danger-soft: #FEF2F1;
+  --color-ok: #087443;
+  --color-ok-soft: #EBF9F1;
+  --color-warn: #9A4B07;
+  --color-warn-soft: #FFF7E8;
+  --color-doc-ink: #111111;
+  --color-doc-head: #EEF3FA;
+  --color-doc-line: #B9C9DD;
+  --color-doc-rule: #2F64A8;
+  --font-body: "Inter", "InterVariable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+  --font-doc: "Aptos", "Segoe UI", "Inter", Arial, sans-serif;
+  --dur-micro: .12s;
+  --dur-short: .18s;
+}
+
+@layer base {
+  html, body {
+    font-family: var(--font-body);
+    color: var(--color-ink);
+    background-color: var(--color-paper);
+  }
+
+  * {
+    border-color: var(--color-line);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .v-card {
+    @apply bg-surface border border-line rounded-xl shadow-card;
+  }
+
+  .v-btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium px-3.5 py-2 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+
+  .v-btn-primary {
+    @apply v-btn bg-primary text-white hover:bg-primary-hover shadow-sm;
+  }
+
+  .v-btn-accent {
+    @apply v-btn bg-accent text-accent-ink hover:bg-accent-strong shadow-sm;
+  }
+
+  .v-btn-secondary {
+    @apply v-btn bg-surface text-ink border border-line-strong hover:bg-well;
+  }
+
+  .v-btn-ghost {
+    @apply v-btn bg-transparent text-ink-soft hover:bg-well;
+  }
+
+  .v-btn-danger {
+    @apply v-btn bg-danger-soft text-danger border border-danger/20 hover:bg-danger hover:text-white;
+  }
+
+  .v-input {
+    @apply w-full bg-surface border border-line-strong rounded-lg px-3 py-2 text-[13px] text-ink placeholder:text-muted/70 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition;
+  }
+
+  .v-label {
+    @apply block text-[12px] font-medium text-ink-soft mb-1;
+  }
+
+  .v-th {
+    @apply text-left text-[11px] font-semibold text-muted uppercase tracking-wider px-4 py-2.5 bg-paper/70 border-b border-line whitespace-nowrap;
+  }
+
+  .v-td {
+    @apply px-4 py-3 text-[13px] text-ink-soft border-b border-line align-middle;
+  }
+
+  .v-badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap;
+  }
+
+  .v-badge-ok {
+    @apply v-badge bg-ok-soft text-ok;
+  }
+
+  .v-badge-warn {
+    @apply v-badge bg-warn-soft text-warn;
+  }
+
+  .v-badge-danger {
+    @apply v-badge bg-danger-soft text-danger;
+  }
+
+  .v-badge-accent {
+    @apply v-badge bg-accent-soft text-accent;
+  }
+
+  .v-badge-neutral {
+    @apply v-badge bg-well text-ink-soft;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line-strong);
+  border-radius: 999px;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .v-card {
+    box-shadow: none !important;
+    border-color: #CBD5E1 !important;
+  }
+}
