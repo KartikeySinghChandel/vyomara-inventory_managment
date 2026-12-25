@@ -25,6 +25,7 @@ const PRICING_BY_PLATFORM: Record<
   {
     label: string;
     subtitle: string;
+    beginner: { price: string; gstNote: string };
     silver: { price: string; gstNote: string };
     gold: { price: string; gstNote: string };
   }
@@ -32,18 +33,21 @@ const PRICING_BY_PLATFORM: Record<
   combo: {
     label: 'Desktop + Mobile',
     subtitle: 'Sync across PC and phone in real time',
+    beginner: { price: '₹2,199', gstNote: '+ 18% GST · billed yearly' },
     silver: { price: '₹4,399', gstNote: '+ 18% GST · billed yearly' },
     gold: { price: '₹4,799', gstNote: '+ 18% GST · billed yearly' },
   },
   desktop: {
     label: 'Desktop Only',
     subtitle: 'Full web & desktop ERP experience',
+    beginner: { price: '₹1,899', gstNote: '+ 18% GST · billed yearly' },
     silver: { price: '₹3,799', gstNote: '+ 18% GST · billed yearly' },
     gold: { price: '₹4,099', gstNote: '+ 18% GST · billed yearly' },
   },
   mobile: {
     label: 'Mobile Only',
     subtitle: 'Fast on-the-go stock & billing app',
+    beginner: { price: '₹349', gstNote: 'billed yearly' },
     silver: { price: '₹699', gstNote: 'billed yearly' },
     gold: { price: '₹799', gstNote: 'billed yearly' },
   },
@@ -105,7 +109,7 @@ const FEATURES = [
 const FAQS = [
   {
     q: 'How does Vyomara Inventory pricing compare to Vyapar?',
-    a: 'Our pricing is matched directly to Vyapar India plans — ₹0 Free Starter, Mobile from ₹699/yr, Desktop from ₹3,799/yr, and Desktop + Mobile Combo at ₹4,399/yr (Silver) and ₹4,799/yr (Gold).',
+    a: 'Silver and Gold match Vyapar India plans exactly — Mobile ₹699/₹799, Desktop ₹3,799/₹4,099, and Desktop + Mobile ₹4,399/₹4,799 per year. Our Beginner plan is half the price of Silver in every section (₹349 Mobile, ₹1,899 Desktop, ₹2,199 Combo).',
   },
   {
     q: 'Can I import my existing items from Excel or another software?',
@@ -396,8 +400,8 @@ export const LandingPage: React.FC = () => {
             Simple yearly plans for every business size
           </h2>
           <p className="text-[14.5px] text-muted mt-2">
-            Start free, then upgrade to Silver or Gold at the exact same annual pricing as Vyapar
-            India — no hidden per-user surprises.
+            Start with our affordable Beginner plan (half the price of Silver), or upgrade to
+            Silver & Gold matched to Vyapar India yearly pricing.
           </p>
 
           {/* Platform Toggle */}
@@ -420,16 +424,24 @@ export const LandingPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
-          {/* Free Starter */}
+          {/* Beginner Plan (Half of Silver) */}
           <div className="v-card p-6 flex flex-col justify-between">
             <div>
-              <h3 className="text-[16px] font-semibold text-ink">Free Starter</h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-[16px] font-semibold text-ink">Beginner</h3>
+                <span className="v-badge-neutral">{currentPricing.label}</span>
+              </div>
               <p className="text-[12.5px] text-muted mt-1">
-                Try Vyomara Inventory for small shops & evaluations.
+                Essential inventory & GST billing for small shops getting started.
               </p>
               <div className="mt-5 pb-5 border-b border-line">
-                <span className="text-[32px] font-semibold font-mono text-ink">₹0</span>
-                <span className="text-[12.5px] text-muted ml-1.5">/ forever</span>
+                <span className="text-[32px] font-semibold font-mono text-ink">
+                  {currentPricing.beginner.price}
+                </span>
+                <span className="text-[12.5px] text-muted ml-1.5">/ year</span>
+                <div className="text-[11px] text-muted mt-0.5">
+                  {currentPricing.beginner.gstNote}
+                </div>
               </div>
               <ul className="space-y-2.5 mt-5 text-[13px] text-ink-soft">
                 {[
@@ -448,7 +460,7 @@ export const LandingPage: React.FC = () => {
               </ul>
             </div>
             <Link to="/login" className="v-btn-secondary w-full mt-7 py-2.5">
-              Start Free
+              Choose Beginner
             </Link>
           </div>
 
