@@ -99,6 +99,7 @@ export interface Transaction {
   subtotal: number;
   taxTotal: number;
   grandTotal: number;
+  amountPaid?: number;
   paymentStatus: PaymentStatus;
   notes?: string;
 }

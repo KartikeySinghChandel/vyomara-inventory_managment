@@ -490,6 +490,7 @@ export const SEED_STATE: InventoryState = {
       subtotal: 26670,
       taxTotal: 4008.6,
       grandTotal: 30678.6,
+      amountPaid: 15000,
       paymentStatus: 'partial',
       notes: 'Balance due in 15 days',
     },

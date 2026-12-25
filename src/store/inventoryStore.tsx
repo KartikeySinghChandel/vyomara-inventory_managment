@@ -60,8 +60,10 @@ interface InventoryContextValue {
     date: string;
     lines: TransactionLine[];
     paymentStatus: PaymentStatus;
+    amountPaid?: number;
     notes?: string;
   }) => ActionResult;
+  recordPayment: (txnId: string, amount: number) => ActionResult;
   createTransfer: (payload: {
     fromGodownId: string;
     toGodownId: string;
@@ -329,6 +331,15 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const subtotal = payload.lines.reduce((s, l) => s + l.qty * l.rate, 0);
     const taxTotal = payload.lines.reduce((s, l) => s + (l.qty * l.rate * l.gstRate) / 100, 0);
     const grandTotal = subtotal + taxTotal;
+    let amountPaid = 0;
+    if (payload.paymentStatus === 'paid') {
+      amountPaid = grandTotal;
+    } else if (payload.paymentStatus === 'partial') {
+      const entered = Number(payload.amountPaid ?? 0);
+      amountPaid = Math.min(grandTotal, Math.max(0, Number.isFinite(entered) ? entered : 0));
+    }
+    const derivedStatus: PaymentStatus =
+      amountPaid >= grandTotal - 0.01 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid';
 
     const txn = {
       id: uid('txn'),
@@ -343,7 +354,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       subtotal,
       taxTotal,
       grandTotal,
-      paymentStatus: payload.paymentStatus,
+      amountPaid,
+      paymentStatus: derivedStatus,
       notes: payload.notes,
     };
 
@@ -401,6 +413,33 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       movements: [...newMovements, ...prev.movements],
     }));
 
+    return { ok: true };
+  };
+
+  const recordPayment: InventoryContextValue['recordPayment'] = (txnId, amount) => {
+    const val = Number(amount);
+    if (!Number.isFinite(val) || val <= 0) {
+      return { ok: false, error: 'Enter a valid payment amount greater than 0.' };
+    }
+    const target = state.transactions.find((t) => t.id === txnId);
+    if (!target) return { ok: false, error: 'Transaction not found.' };
+
+    const currentPaid =
+      target.amountPaid !== undefined
+        ? target.amountPaid
+        : target.paymentStatus === 'paid'
+        ? target.grandTotal
+        : 0;
+    const nextPaid = Math.min(target.grandTotal, currentPaid + val);
+    const nextStatus: PaymentStatus =
+      nextPaid >= target.grandTotal - 0.01 ? 'paid' : nextPaid > 0 ? 'partial' : 'unpaid';
+
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((t) =>
+        t.id === txnId ? { ...t, amountPaid: nextPaid, paymentStatus: nextStatus } : t
+      ),
+    }));
     return { ok: true };
   };
 
@@ -658,6 +697,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         addParty,
         deleteParty,
         createTransaction,
+        recordPayment,
         createTransfer,
         addSerial,
         updateSerialStatus,

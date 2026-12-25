@@ -22,6 +22,7 @@ export const TransactionsPage: React.FC = () => {
   const [godownId, setGodownId] = useState(state.godowns[0]?.id || '');
   const [date, setDate] = useState(todayISO());
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('paid');
+  const [paidAmountInput, setPaidAmountInput] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<TransactionLine[]>([]);
   const [error, setError] = useState('');
@@ -46,6 +47,7 @@ export const TransactionsPage: React.FC = () => {
     setGodownId(state.godowns[0]?.id || '');
     setDate(todayISO());
     setPaymentStatus('paid');
+    setPaidAmountInput('');
     setNotes('');
     const first = state.items[0];
     setLines(
@@ -233,6 +235,24 @@ export const TransactionsPage: React.FC = () => {
   const subtotal = lines.reduce((s, l) => s + l.qty * l.rate, 0);
   const taxTotal = lines.reduce((s, l) => s + (l.qty * l.rate * l.gstRate) / 100, 0);
   const grandTotal = subtotal + taxTotal;
+  const effectivePaid =
+    paymentStatus === 'paid'
+      ? grandTotal
+      : paymentStatus === 'partial'
+      ? Math.min(grandTotal, Math.max(0, Number(paidAmountInput) || 0))
+      : 0;
+  const effectivePending = Math.max(0, grandTotal - effectivePaid);
+
+  const getTxnAmounts = (txn: Transaction) => {
+    const paid =
+      txn.amountPaid !== undefined
+        ? txn.amountPaid
+        : txn.paymentStatus === 'paid'
+        ? txn.grandTotal
+        : 0;
+    const pending = Math.max(0, txn.grandTotal - paid);
+    return { paid, pending };
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,6 +260,17 @@ export const TransactionsPage: React.FC = () => {
     if (partyMode === 'manual' && !manualPartyName.trim()) {
       setError(`Please enter ${txnType === 'sale' ? 'customer' : 'supplier'} name.`);
       return;
+    }
+    if (paymentStatus === 'partial') {
+      const entered = Number(paidAmountInput);
+      if (!Number.isFinite(entered) || entered <= 0) {
+        setError('Please enter how much amount the customer paid for Partial payment.');
+        return;
+      }
+      if (entered >= grandTotal) {
+        setError('Paid amount equals or exceeds Grand Total — please choose "Paid" instead.');
+        return;
+      }
     }
     const res = createTransaction({
       type: txnType,
@@ -250,6 +281,7 @@ export const TransactionsPage: React.FC = () => {
       date,
       lines,
       paymentStatus,
+      amountPaid: paymentStatus === 'partial' ? Number(paidAmountInput) : undefined,
       notes,
     });
     if (!res.ok) {
@@ -279,11 +311,16 @@ export const TransactionsPage: React.FC = () => {
         return `• ${it?.name || 'Item'} × ${l.qty} @ ${formatINR(l.rate)}`;
       })
       .join('\n');
+    const { paid, pending } = getTxnAmounts(txn);
     const msg = `*${state.settings.companyName}* — ${
       txn.type === 'sale' ? 'Tax Invoice' : 'Purchase Bill'
     }\nNo: ${txn.number}\nDate: ${formatDate(txn.date)}\nCustomer: ${party.name}\n\n${itemsText}\n\nSubtotal: ${formatINR(
       txn.subtotal
-    )}\nGST: ${formatINR(txn.taxTotal)}\n*Total: ${formatINR(txn.grandTotal)}*`;
+    )}\nGST: ${formatINR(txn.taxTotal)}\n*Total: ${formatINR(txn.grandTotal)}*${
+      pending > 0.01
+        ? `\nPaid: ${formatINR(paid)}\n*Pending Due: ${formatINR(pending)}*`
+        : '\nStatus: Paid in full'
+    }`;
     window.open(buildWhatsAppUrl(party.phone, msg), '_blank', 'noopener,noreferrer');
   };
 
@@ -355,17 +392,31 @@ export const TransactionsPage: React.FC = () => {
                     </td>
                     <td className="v-td text-muted">{godown?.code || '—'}</td>
                     <td className="v-td">
-                      <span
-                        className={
-                          txn.paymentStatus === 'paid'
-                            ? 'v-badge-ok capitalize'
-                            : txn.paymentStatus === 'partial'
-                            ? 'v-badge-warn capitalize'
-                            : 'v-badge-danger capitalize'
-                        }
-                      >
-                        {txn.paymentStatus}
-                      </span>
+                      {(() => {
+                        const { paid, pending } = getTxnAmounts(txn);
+                        return (
+                          <div className="space-y-0.5">
+                            <span
+                              className={
+                                txn.paymentStatus === 'paid'
+                                  ? 'v-badge-ok capitalize'
+                                  : txn.paymentStatus === 'partial'
+                                  ? 'v-badge-warn capitalize'
+                                  : 'v-badge-danger capitalize'
+                              }
+                            >
+                              {txn.paymentStatus}
+                            </span>
+                            {pending > 0.01 && (
+                              <div className="text-[11px] font-mono leading-tight">
+                                <span className="text-ok">Paid {formatINR(paid)}</span>
+                                {' · '}
+                                <span className="text-danger font-medium">Due {formatINR(pending)}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="v-td text-right font-mono font-semibold text-ink tabular-nums">
                       {formatINR(txn.grandTotal)}
@@ -729,7 +780,11 @@ export const TransactionsPage: React.FC = () => {
                 <label className="v-label">Payment Status</label>
                 <select
                   value={paymentStatus}
-                  onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
+                  onChange={(e) => {
+                    const next = e.target.value as PaymentStatus;
+                    setPaymentStatus(next);
+                    if (next !== 'partial') setPaidAmountInput('');
+                  }}
                   className="v-input"
                 >
                   <option value="paid">Paid</option>
@@ -737,6 +792,22 @@ export const TransactionsPage: React.FC = () => {
                   <option value="unpaid">Unpaid / Credit</option>
                 </select>
               </div>
+              {paymentStatus === 'partial' && (
+                <div>
+                  <label className="v-label">Amount Paid Now (₹) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={grandTotal}
+                    step="0.01"
+                    value={paidAmountInput}
+                    onChange={(e) => setPaidAmountInput(e.target.value)}
+                    placeholder={`Enter amount less than ${formatINR(grandTotal)}`}
+                    className="v-input font-mono"
+                    required
+                  />
+                </div>
+              )}
               <div>
                 <label className="v-label">Notes</label>
                 <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Shipping, PO ref, etc." className="v-input" />
@@ -756,6 +827,22 @@ export const TransactionsPage: React.FC = () => {
                 <span>Grand Total</span>
                 <span className="font-mono tabular-nums">{formatINR(grandTotal)}</span>
               </div>
+              {paymentStatus !== 'paid' && (
+                <>
+                  <div className="flex justify-between text-ok pt-1.5 border-t border-line/70">
+                    <span>Paid Amount</span>
+                    <span className="font-mono font-medium tabular-nums">
+                      {formatINR(effectivePaid)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-danger font-semibold">
+                    <span>Pending Balance</span>
+                    <span className="font-mono tabular-nums">
+                      {formatINR(effectivePending)}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -833,20 +920,37 @@ export const TransactionsPage: React.FC = () => {
                 </table>
 
                 <div className="flex justify-end mt-4">
-                  <div className="w-60 space-y-1 text-[12.5px]">
-                    <div className="flex justify-between">
-                      <span className="text-muted">Subtotal</span>
-                      <span className="font-mono">{formatINR(previewTxn.subtotal)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted">GST Total</span>
-                      <span className="font-mono">{formatINR(previewTxn.taxTotal)}</span>
-                    </div>
-                    <div className="flex justify-between font-bold text-[14px] pt-1.5 border-t border-doc-rule">
-                      <span>Grand Total</span>
-                      <span className="font-mono">{formatINR(previewTxn.grandTotal)}</span>
-                    </div>
-                  </div>
+                  {(() => {
+                    const { paid, pending } = getTxnAmounts(previewTxn);
+                    return (
+                      <div className="w-64 space-y-1 text-[12.5px]">
+                        <div className="flex justify-between">
+                          <span className="text-muted">Subtotal</span>
+                          <span className="font-mono">{formatINR(previewTxn.subtotal)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted">GST Total</span>
+                          <span className="font-mono">{formatINR(previewTxn.taxTotal)}</span>
+                        </div>
+                        <div className="flex justify-between font-bold text-[14px] pt-1.5 border-t border-doc-rule">
+                          <span>Grand Total</span>
+                          <span className="font-mono">{formatINR(previewTxn.grandTotal)}</span>
+                        </div>
+                        {pending > 0.01 && (
+                          <>
+                            <div className="flex justify-between text-ok pt-1">
+                              <span>Paid</span>
+                              <span className="font-mono font-medium">{formatINR(paid)}</span>
+                            </div>
+                            <div className="flex justify-between text-danger font-bold">
+                              <span>Pending Due</span>
+                              <span className="font-mono">{formatINR(pending)}</span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
