@@ -163,6 +163,31 @@ export interface StockMovement {
   note?: string;
 }
 
+export type POStatus = 'draft' | 'sent' | 'confirmed' | 'partial' | 'rejected' | 'converted';
+
+export interface POLine {
+  itemId?: string;
+  name: string;
+  sku?: string;
+  qty: number;
+  unit: string;
+  expectedRate: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  number: string;
+  date: string;
+  expectedDate?: string;
+  distributorId?: string;
+  distributorName: string;
+  distributorPhone: string;
+  godownId: string;
+  lines: POLine[];
+  status: POStatus;
+  notes?: string;
+}
+
 export interface AppSettings {
   companyName: string;
   legalName: string;
@@ -172,6 +197,7 @@ export interface AppSettings {
   address: string;
   invoicePrefix: string;
   purchasePrefix: string;
+  poPrefix?: string;
   transferPrefix: string;
   workOrderPrefix: string;
   defaultLowStock: number;
@@ -185,6 +211,7 @@ export interface InventoryState {
   serials: SerialUnit[];
   parties: Party[];
   transactions: Transaction[];
+  purchaseOrders?: PurchaseOrder[];
   transfers: StockTransfer[];
   boms: BOM[];
   workOrders: WorkOrder[];

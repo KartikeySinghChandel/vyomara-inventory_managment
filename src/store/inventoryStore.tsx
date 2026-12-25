@@ -7,6 +7,9 @@ import {
   Item,
   Party,
   PaymentStatus,
+  POLine,
+  POStatus,
+  PurchaseOrder,
   SerialUnit,
   StockMovement,
   TransactionLine,
@@ -64,6 +67,19 @@ interface InventoryContextValue {
     notes?: string;
   }) => ActionResult;
   recordPayment: (txnId: string, amount: number) => ActionResult;
+  createPO: (payload: {
+    distributorId?: string;
+    distributorName: string;
+    distributorPhone: string;
+    godownId: string;
+    date: string;
+    expectedDate?: string;
+    lines: POLine[];
+    notes?: string;
+  }) => ActionResult;
+  updatePOStatus: (id: string, status: POStatus) => void;
+  deletePO: (id: string) => void;
+  convertPOToBill: (id: string) => ActionResult;
   createTransfer: (payload: {
     fromGodownId: string;
     toGodownId: string;
@@ -443,6 +459,86 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return { ok: true };
   };
 
+  const createPO: InventoryContextValue['createPO'] = (payload) => {
+    if (!payload.distributorName.trim()) {
+      return { ok: false, error: 'Please enter or select a distributor name.' };
+    }
+    if (payload.lines.length === 0) {
+      return { ok: false, error: 'Add at least one material/item to the PO list.' };
+    }
+    const existing = state.purchaseOrders || [];
+    const prefix = state.settings.poPrefix || 'PO-2026-';
+    const number = `${prefix}${String(existing.length + 1).padStart(4, '0')}`;
+    const po: PurchaseOrder = {
+      id: uid('po'),
+      number,
+      date: payload.date,
+      expectedDate: payload.expectedDate || undefined,
+      distributorId: payload.distributorId || undefined,
+      distributorName: payload.distributorName.trim(),
+      distributorPhone: payload.distributorPhone.trim(),
+      godownId: payload.godownId,
+      lines: payload.lines,
+      status: 'draft',
+      notes: payload.notes?.trim() || undefined,
+    };
+    setState((prev) => ({
+      ...prev,
+      purchaseOrders: [po, ...(prev.purchaseOrders || [])],
+    }));
+    return { ok: true };
+  };
+
+  const updatePOStatus: InventoryContextValue['updatePOStatus'] = (id, status) => {
+    setState((prev) => ({
+      ...prev,
+      purchaseOrders: (prev.purchaseOrders || []).map((po) =>
+        po.id === id ? { ...po, status } : po
+      ),
+    }));
+  };
+
+  const deletePO: InventoryContextValue['deletePO'] = (id) => {
+    setState((prev) => ({
+      ...prev,
+      purchaseOrders: (prev.purchaseOrders || []).filter((po) => po.id !== id),
+    }));
+  };
+
+  const convertPOToBill: InventoryContextValue['convertPOToBill'] = (id) => {
+    const po = (state.purchaseOrders || []).find((p) => p.id === id);
+    if (!po) return { ok: false, error: 'Purchase Order not found.' };
+    const matchedLines = po.lines.filter((l) => Boolean(l.itemId));
+    if (matchedLines.length === 0) {
+      return {
+        ok: false,
+        error: 'This PO only contains custom (non-catalog) items. Create them in Items & Catalog first.',
+      };
+    }
+    const res = createTransaction({
+      type: 'purchase',
+      partyId: po.distributorId || '',
+      partyName: po.distributorName,
+      partyPhone: po.distributorPhone,
+      godownId: po.godownId,
+      date: todayISO(),
+      lines: matchedLines.map((l) => {
+        const it = state.items.find((x) => x.id === l.itemId);
+        return {
+          itemId: l.itemId!,
+          qty: l.qty,
+          rate: l.expectedRate || it?.purchasePrice || 0,
+          gstRate: it?.gstRate ?? 18,
+        };
+      }),
+      paymentStatus: 'unpaid',
+      notes: `Converted from ${po.number}${po.notes ? ` · ${po.notes}` : ''}`,
+    });
+    if (!res.ok) return res;
+    updatePOStatus(id, 'converted');
+    return { ok: true };
+  };
+
   const createTransfer: InventoryContextValue['createTransfer'] = (payload) => {
     if (payload.fromGodownId === payload.toGodownId) {
       return { ok: false, error: 'Source and destination godowns must be different.' };
@@ -698,6 +794,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         deleteParty,
         createTransaction,
         recordPayment,
+        createPO,
+        updatePOStatus,
+        deletePO,
+        convertPOToBill,
         createTransfer,
         addSerial,
         updateSerialStatus,

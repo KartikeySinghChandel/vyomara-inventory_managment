@@ -4,6 +4,7 @@ import {
   BarChart3,
   Barcode,
   Boxes,
+  ClipboardList,
   Factory,
   Layers,
   LayoutDashboard,
@@ -77,6 +78,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     {
       title: 'Operations',
       items: [
+        { to: '/purchase-orders', label: 'Purchase Orders (PO)', icon: ClipboardList },
         { to: '/transactions', label: 'Purchase & Sales', icon: Receipt },
         { to: '/manufacturing', label: 'Manufacturing & BOM', icon: Factory },
         { to: '/parties', label: 'Parties & Suppliers', icon: Users },
@@ -96,6 +98,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     '/items': { title: 'Items & Catalog', sub: 'Manage SKUs, pricing, GST rates, and low-stock rules' },
     '/godowns': { title: 'Godowns & Transfers', sub: 'Multi-warehouse balances and atomic stock transfers' },
     '/transactions': { title: 'Purchase & Sales', sub: 'GST bills & invoices with automatic real-time stock updates' },
+    '/purchase-orders': { title: 'Purchase Orders (PO)', sub: 'Create material lists & send to distributors for availability confirmation' },
     '/batches': { title: 'Batches, Serials & Expiry', sub: 'Lot tracking, FEFO expiry status, and unique serials' },
     '/manufacturing': { title: 'Manufacturing & BOM', sub: 'Bill of Materials recipes and one-click build orders' },
     '/barcodes': { title: 'Barcode Studio', sub: 'Code128 label generation, printing, and quick scanner' },

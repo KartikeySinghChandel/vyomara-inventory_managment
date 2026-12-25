@@ -16,6 +16,7 @@ export const SEED_STATE: InventoryState = {
     address: 'Unit 402, Tech Park Plaza, Baner, Pune, Maharashtra 411045',
     invoicePrefix: 'INV-2026-',
     purchasePrefix: 'PUR-2026-',
+    poPrefix: 'PO-2026-',
     transferPrefix: 'TRF-2026-',
     workOrderPrefix: 'WO-2026-',
     defaultLowStock: 10,

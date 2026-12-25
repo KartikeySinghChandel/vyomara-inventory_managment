@@ -11,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { GodownsPage } from './pages/GodownsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
+import { PurchaseOrdersPage } from './pages/PurchaseOrdersPage';
 import { BatchesPage } from './pages/BatchesPage';
 import { ManufacturingPage } from './pages/ManufacturingPage';
 import { BarcodesPage } from './pages/BarcodesPage';
@@ -61,6 +62,7 @@ const AppRoutes: React.FC = () => (
     <Route path="/items" element={<ProtectedRoute path="/items"><ItemsPage /></ProtectedRoute>} />
     <Route path="/godowns" element={<ProtectedRoute path="/godowns"><GodownsPage /></ProtectedRoute>} />
     <Route path="/transactions" element={<ProtectedRoute path="/transactions"><TransactionsPage /></ProtectedRoute>} />
+    <Route path="/purchase-orders" element={<ProtectedRoute path="/purchase-orders"><PurchaseOrdersPage /></ProtectedRoute>} />
     <Route path="/batches" element={<ProtectedRoute path="/batches"><BatchesPage /></ProtectedRoute>} />
     <Route path="/manufacturing" element={<ProtectedRoute path="/manufacturing"><ManufacturingPage /></ProtectedRoute>} />
     <Route path="/barcodes" element={<ProtectedRoute path="/barcodes"><BarcodesPage /></ProtectedRoute>} />
