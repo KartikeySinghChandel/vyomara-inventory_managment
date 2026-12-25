@@ -1,12 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
-import { PANEL_CONFIGS } from '../types/auth';
 import { useAuth } from '../store/authStore';
 
 export const AccessRestricted: React.FC = () => {
   const { session, logout } = useAuth();
-  const cfg = session ? PANEL_CONFIGS[session.role] : null;
 
   return (
     <div className="v-card max-w-lg mx-auto my-12 p-8 text-center">
@@ -15,15 +13,15 @@ export const AccessRestricted: React.FC = () => {
       </div>
       <h2 className="text-[18px] font-semibold text-ink">Access Restricted</h2>
       <p className="text-[13.5px] text-muted mt-2 leading-relaxed">
-        Your current session (<strong className="text-ink">{cfg?.shortLabel}</strong>) does not have
-        permission to view this module.
+        Your assigned panel (<strong className="text-ink">{session?.panelName}</strong>) does not
+        have permission to view this module. Contact your Admin if you need access.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-2.5 mt-6">
         <Link to="/" className="v-btn-primary">
           Go to Dashboard
         </Link>
         <button onClick={logout} className="v-btn-secondary">
-          Switch Panel Login
+          Sign Out
         </button>
       </div>
     </div>

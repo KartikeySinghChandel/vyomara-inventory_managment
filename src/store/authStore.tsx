@@ -1,23 +1,19 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { AuthSession, PANEL_CONFIGS, PanelRole } from '../types/auth';
+import {
+  ALL_MODULES,
+  AuthAccount,
+  AuthSession,
+  DEFAULT_ACCOUNTS,
+  DEFAULT_PANELS,
+  PanelDefinition,
+} from '../types/auth';
 
-const AUTH_STORAGE_KEY = 'vyomara_auth_v1';
-const ACCOUNTS_STORAGE_KEY = 'vyomara_accounts_v1';
-
-export interface StoredAccount {
-  id: string;
-  role: PanelRole;
-  displayName: string;
-  designation: string;
-  email: string;
-  password: string;
-  authProvider: 'password' | 'gmail';
-  createdAt: string;
-}
+const SESSION_KEY = 'vyomara_auth_v2';
+const PANELS_KEY = 'vyomara_panels_v2';
+const ACCOUNTS_KEY = 'vyomara_accounts_v2';
 
 interface PendingOtp {
   email: string;
-  role: PanelRole;
   code: string;
   expiresAt: number;
 }
@@ -34,18 +30,18 @@ interface OtpSendResult extends ActionResult {
 
 interface AuthContextValue {
   session: AuthSession | null;
-  login: (role: PanelRole, email: string, password: string, remember?: boolean) => ActionResult;
-  createAccount: (payload: {
-    role: PanelRole;
+  panels: PanelDefinition[];
+  accounts: AuthAccount[];
+  activePanel: PanelDefinition | null;
+  login: (email: string, password: string, remember?: boolean) => ActionResult;
+  createAccountWithGmail: (payload: {
     displayName: string;
     email: string;
     password: string;
-    authProvider?: 'password' | 'gmail';
     remember?: boolean;
   }) => ActionResult;
-  requestOtp: (role: PanelRole, email: string) => OtpSendResult;
+  requestOtp: (email: string) => OtpSendResult;
   verifyOtpAndLogin: (
-    role: PanelRole,
     email: string,
     code: string,
     newPassword?: string,
@@ -53,42 +49,64 @@ interface AuthContextValue {
   ) => ActionResult;
   logout: () => void;
   canAccess: (pathname: string) => boolean;
+  // Admin panel & account management
+  createPanel: (payload: {
+    name: string;
+    shortName: string;
+    description: string;
+    allowedRoutes: string[];
+    accountEmail?: string;
+    accountPassword?: string;
+    accountDisplayName?: string;
+  }) => ActionResult;
+  updatePanel: (id: string, patch: Partial<Pick<PanelDefinition, 'name' | 'shortName' | 'description' | 'allowedRoutes'>>) => ActionResult;
+  deletePanel: (id: string) => ActionResult;
+  createUserAccount: (payload: {
+    panelId: string;
+    displayName: string;
+    designation: string;
+    email: string;
+    password: string;
+  }) => ActionResult;
+  updateUserAccount: (
+    id: string,
+    patch: Partial<Pick<AuthAccount, 'panelId' | 'displayName' | 'designation' | 'password' | 'isActive'>>
+  ) => ActionResult;
+  deleteUserAccount: (id: string) => ActionResult;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function loadSession(): AuthSession | null {
+function loadJSON<T>(key: string, fallback: T): T {
   try {
-    const raw =
-      localStorage.getItem(AUTH_STORAGE_KEY) || sessionStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthSession;
-    if (!parsed || !parsed.role || !PANEL_CONFIGS[parsed.role]) return null;
-    return parsed;
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as T;
+    return parsed ?? fallback;
   } catch {
-    return null;
+    return fallback;
   }
 }
 
-function loadAccounts(): StoredAccount[] {
+function loadSession(): AuthSession | null {
   try {
-    const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as StoredAccount[];
-    return Array.isArray(parsed) ? parsed : [];
+    const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSession;
+    return parsed?.accountId ? parsed : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
 function persistSession(next: AuthSession, remember: boolean) {
   try {
     if (remember) {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(next));
-      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+      sessionStorage.removeItem(SESSION_KEY);
     } else {
-      sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(next));
-      localStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+      localStorage.removeItem(SESSION_KEY);
     }
   } catch {
     // Ignore storage errors
@@ -96,155 +114,165 @@ function persistSession(next: AuthSession, remember: boolean) {
 }
 
 function isGmailAddress(email: string): boolean {
-  const e = email.trim().toLowerCase();
-  return /^[^\s@]+@(gmail|googlemail)\.com$/.test(e);
+  return /^[^\s@]+@(gmail|googlemail)\.com$/.test(email.trim().toLowerCase());
 }
 
+const ACCENT_PALETTES = [
+  { bg: 'bg-accent-soft', text: 'text-accent' },
+  { bg: 'bg-ok-soft', text: 'text-ok' },
+  { bg: 'bg-warn-soft', text: 'text-warn' },
+  { bg: 'bg-well', text: 'text-ink-soft' },
+];
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [panels, setPanels] = useState<PanelDefinition[]>(() => {
+    const loaded = loadJSON<PanelDefinition[]>(PANELS_KEY, DEFAULT_PANELS);
+    return Array.isArray(loaded) && loaded.length > 0 ? loaded : DEFAULT_PANELS;
+  });
+
+  const [accounts, setAccounts] = useState<AuthAccount[]>(() => {
+    const loaded = loadJSON<AuthAccount[]>(ACCOUNTS_KEY, DEFAULT_ACCOUNTS);
+    return Array.isArray(loaded) && loaded.length > 0 ? loaded : DEFAULT_ACCOUNTS;
+  });
+
   const [session, setSession] = useState<AuthSession | null>(loadSession);
-  const [accounts, setAccounts] = useState<StoredAccount[]>(loadAccounts);
   const [pendingOtp, setPendingOtp] = useState<PendingOtp | null>(null);
 
   useEffect(() => {
     try {
-      localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+      localStorage.setItem(PANELS_KEY, JSON.stringify(panels));
     } catch {
-      // Ignore storage errors
+      // Ignore
+    }
+  }, [panels]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+    } catch {
+      // Ignore
     }
   }, [accounts]);
 
   useEffect(() => {
     if (!session) {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
     }
   }, [session]);
 
-  const findAccount = (role: PanelRole, email: string) => {
-    const clean = email.trim().toLowerCase();
-    const custom = accounts.find(
-      (a) => a.role === role && a.email.toLowerCase() === clean
-    );
-    if (custom) return custom;
+  const activePanel = session
+    ? panels.find((p) => p.id === session.panelId) || null
+    : null;
 
-    const cfg = PANEL_CONFIGS[role];
-    if (clean === cfg.defaultEmail.toLowerCase()) {
-      return {
-        id: `default-${role}`,
-        role,
-        displayName: cfg.displayName,
-        designation: cfg.designation,
-        email: cfg.defaultEmail,
-        password: cfg.defaultPassword,
-        authProvider: 'password' as const,
-        createdAt: '',
-      };
-    }
-    return null;
-  };
+  const makeSession = (account: AuthAccount, panel: PanelDefinition): AuthSession => ({
+    accountId: account.id,
+    panelId: panel.id,
+    panelName: panel.name,
+    panelShortName: panel.shortName,
+    email: account.email,
+    displayName: account.displayName,
+    designation: account.designation,
+    isAdmin: Boolean(panel.isAdmin),
+    loggedInAt: new Date().toISOString(),
+  });
 
-  const login: AuthContextValue['login'] = (role, email, password, remember = true) => {
+  const login: AuthContextValue['login'] = (email, password, remember = true) => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanPass = password.trim();
     if (!cleanEmail || !cleanPass) {
       return { ok: false, error: 'Please enter both email address and password.' };
     }
 
-    const account = findAccount(role, cleanEmail);
+    const account = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
     if (!account || account.password !== cleanPass) {
       return {
         ok: false,
         error: 'Incorrect email or password. Try again or use "Forgot password? Login with OTP".',
       };
     }
+    if (!account.isActive) {
+      return {
+        ok: false,
+        error: 'This account has been deactivated by the Admin.',
+      };
+    }
+    const panel = panels.find((p) => p.id === account.panelId);
+    if (!panel) {
+      return { ok: false, error: 'No panel is assigned to this account. Contact your Admin.' };
+    }
 
-    const next: AuthSession = {
-      role,
-      email: account.email,
-      displayName: account.displayName,
-      designation: account.designation,
-      loggedInAt: new Date().toISOString(),
-    };
+    const next = makeSession(account, panel);
     persistSession(next, remember);
     setSession(next);
     return { ok: true };
   };
 
-  const createAccount: AuthContextValue['createAccount'] = ({
-    role,
+  const createAccountWithGmail: AuthContextValue['createAccountWithGmail'] = ({
     displayName,
     email,
     password,
-    authProvider = 'gmail',
     remember = true,
   }) => {
     const cleanName = displayName.trim();
     const cleanEmail = email.trim().toLowerCase();
     const cleanPass = password.trim();
 
-    if (!cleanName) {
-      return { ok: false, error: 'Please enter your full name.' };
-    }
+    if (!cleanName) return { ok: false, error: 'Please enter your full name.' };
     if (!isGmailAddress(cleanEmail)) {
-      return { ok: false, error: 'Please use a valid Gmail address (ending with @gmail.com).' };
+      return { ok: false, error: 'Please enter a valid Gmail address (ending with @gmail.com).' };
     }
     if (cleanPass.length < 6) {
       return { ok: false, error: 'Password must be at least 6 characters long.' };
     }
-
-    const existing = findAccount(role, cleanEmail);
-    if (existing) {
-      return {
-        ok: false,
-        error: `An account with ${cleanEmail} already exists for this panel. Please sign in or use OTP login.`,
-      };
+    if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
+      return { ok: false, error: 'An account with this Gmail already exists. Please sign in.' };
     }
 
-    const cfg = PANEL_CONFIGS[role];
-    const newAccount: StoredAccount = {
+    // Default self-registered Gmail accounts to Billing/Standard panel (Admin can reassign anytime)
+    const defaultPanel =
+      panels.find((p) => p.id === 'panel-billing') ||
+      panels.find((p) => !p.isAdmin) ||
+      panels[0];
+
+    const newAcc: AuthAccount = {
       id: `acc-${Date.now().toString(36)}`,
-      role,
+      panelId: defaultPanel.id,
       displayName: cleanName,
-      designation: `${cfg.shortLabel.replace(' Panel', '')} User`,
+      designation: `${defaultPanel.shortName} User`,
       email: cleanEmail,
       password: cleanPass,
-      authProvider,
-      createdAt: new Date().toISOString(),
+      authProvider: 'gmail',
+      isActive: true,
+      createdAt: new Date().toISOString().slice(0, 10),
     };
-    setAccounts((prev) => [newAccount, ...prev]);
 
-    const next: AuthSession = {
-      role,
-      email: cleanEmail,
-      displayName: cleanName,
-      designation: newAccount.designation,
-      loggedInAt: new Date().toISOString(),
-    };
+    setAccounts((prev) => [newAcc, ...prev]);
+    const next = makeSession(newAcc, defaultPanel);
     persistSession(next, remember);
     setSession(next);
     return { ok: true };
   };
 
-  const requestOtp: AuthContextValue['requestOtp'] = (role, email) => {
+  const requestOtp: AuthContextValue['requestOtp'] = (email) => {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return { ok: false, error: 'Please enter a valid email address.' };
     }
-    const account = findAccount(role, cleanEmail);
+    const account = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
     if (!account) {
-      return {
-        ok: false,
-        error: 'No account found with this email for this panel. Create an account with Gmail first.',
-      };
+      return { ok: false, error: 'No account found with this email address.' };
+    }
+    if (!account.isActive) {
+      return { ok: false, error: 'This account has been deactivated by the Admin.' };
     }
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    const expiresAt = Date.now() + 2 * 60 * 1000; // 2 minutes
-    setPendingOtp({ email: cleanEmail, role, code, expiresAt });
+    const expiresAt = Date.now() + 2 * 60 * 1000;
+    setPendingOtp({ email: cleanEmail, code, expiresAt });
     return { ok: true, code, expiresAt };
   };
 
   const verifyOtpAndLogin: AuthContextValue['verifyOtpAndLogin'] = (
-    role,
     email,
     code,
     newPassword,
@@ -252,7 +280,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanCode = code.trim();
-    if (!pendingOtp || pendingOtp.role !== role || pendingOtp.email !== cleanEmail) {
+    if (!pendingOtp || pendingOtp.email !== cleanEmail) {
       return { ok: false, error: 'Please request a new OTP first.' };
     }
     if (Date.now() > pendingOtp.expiresAt) {
@@ -260,74 +288,196 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { ok: false, error: 'This OTP has expired. Please request a new one.' };
     }
     if (cleanCode !== pendingOtp.code) {
-      return { ok: false, error: 'Invalid 6-digit OTP code. Please check and try again.' };
+      return { ok: false, error: 'Invalid 6-digit OTP code.' };
     }
 
-    const account = findAccount(role, cleanEmail);
-    if (!account) {
-      return { ok: false, error: 'Account not found.' };
-    }
+    const account = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
+    if (!account) return { ok: false, error: 'Account not found.' };
+    const panel = panels.find((p) => p.id === account.panelId);
+    if (!panel) return { ok: false, error: 'No panel assigned to this account.' };
 
-    // Optionally update password if user provided a new one
     if (newPassword && newPassword.trim().length > 0) {
       if (newPassword.trim().length < 6) {
         return { ok: false, error: 'New password must be at least 6 characters.' };
       }
-      setAccounts((prev) => {
-        const exists = prev.some((a) => a.role === role && a.email.toLowerCase() === cleanEmail);
-        if (exists) {
-          return prev.map((a) =>
-            a.role === role && a.email.toLowerCase() === cleanEmail
-              ? { ...a, password: newPassword.trim() }
-              : a
-          );
-        }
-        return [
-          {
-            ...account,
-            id: `acc-${Date.now().toString(36)}`,
-            password: newPassword.trim(),
-            createdAt: new Date().toISOString(),
-          },
-          ...prev,
-        ];
-      });
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === account.id ? { ...a, password: newPassword.trim() } : a))
+      );
     }
 
     setPendingOtp(null);
-    const next: AuthSession = {
-      role,
-      email: account.email,
-      displayName: account.displayName,
-      designation: account.designation,
-      loggedInAt: new Date().toISOString(),
-    };
+    const next = makeSession(account, panel);
     persistSession(next, remember);
     setSession(next);
     return { ok: true };
   };
 
-  const logout = () => {
-    setSession(null);
-  };
+  const logout = () => setSession(null);
 
   const canAccess = (pathname: string) => {
     if (!session) return false;
-    const cfg = PANEL_CONFIGS[session.role];
-    if (pathname === '/' || pathname === '') return true;
-    return cfg.allowedRoutes.some((r) => r !== '/' && pathname.startsWith(r));
+    const panel = panels.find((p) => p.id === session.panelId);
+    if (!panel) return false;
+    if (panel.isAdmin) return true;
+    if (pathname === '/' || pathname === '') return panel.allowedRoutes.includes('/');
+    return panel.allowedRoutes.some((r) => r !== '/' && pathname.startsWith(r));
+  };
+
+  const createPanel: AuthContextValue['createPanel'] = ({
+    name,
+    shortName,
+    description,
+    allowedRoutes,
+    accountEmail,
+    accountPassword,
+    accountDisplayName,
+  }) => {
+    const cleanName = name.trim();
+    if (!cleanName) return { ok: false, error: 'Panel name is required.' };
+    if (allowedRoutes.length === 0) {
+      return { ok: false, error: 'Select at least one module permission for this panel.' };
+    }
+    const cleanEmail = accountEmail?.trim().toLowerCase() || '';
+    const cleanPass = accountPassword?.trim() || '';
+    if (cleanEmail) {
+      if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
+        return { ok: false, error: 'That login email is already in use by another account.' };
+      }
+      if (cleanPass.length < 6) {
+        return { ok: false, error: 'Panel login password must be at least 6 characters.' };
+      }
+    }
+
+    const id = `panel-${Date.now().toString(36)}`;
+    const palette = ACCENT_PALETTES[panels.length % ACCENT_PALETTES.length];
+    const newPanel: PanelDefinition = {
+      id,
+      name: cleanName,
+      shortName: (shortName.trim() || cleanName.split(' ')[0]).slice(0, 14),
+      description: description.trim() || 'Custom role panel created by Admin',
+      allowedRoutes,
+      isBuiltIn: false,
+      accentBg: palette.bg,
+      accentText: palette.text,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+
+    setPanels((prev) => [...prev, newPanel]);
+
+    if (cleanEmail && cleanPass) {
+      const newAcc: AuthAccount = {
+        id: `acc-${Date.now().toString(36)}`,
+        panelId: id,
+        displayName: accountDisplayName?.trim() || `${newPanel.shortName} User`,
+        designation: cleanName,
+        email: cleanEmail,
+        password: cleanPass,
+        authProvider: 'password',
+        isActive: true,
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      setAccounts((prev) => [newAcc, ...prev]);
+    }
+    return { ok: true };
+  };
+
+  const updatePanel: AuthContextValue['updatePanel'] = (id, patch) => {
+    const target = panels.find((p) => p.id === id);
+    if (!target) return { ok: false, error: 'Panel not found.' };
+
+    let nextRoutes = patch.allowedRoutes ?? target.allowedRoutes;
+    // Never lock Admin out of Panels & Access or Settings
+    if (target.isAdmin) {
+      nextRoutes = ALL_MODULES.map((m) => m.path);
+    }
+
+    setPanels((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...patch, allowedRoutes: nextRoutes } : p))
+    );
+    return { ok: true };
+  };
+
+  const deletePanel: AuthContextValue['deletePanel'] = (id) => {
+    const target = panels.find((p) => p.id === id);
+    if (!target) return { ok: false, error: 'Panel not found.' };
+    if (target.isAdmin) return { ok: false, error: 'Admin Panel cannot be deleted.' };
+    if (accounts.some((a) => a.panelId === id)) {
+      return {
+        ok: false,
+        error: 'Reassign or delete accounts linked to this panel before deleting it.',
+      };
+    }
+    setPanels((prev) => prev.filter((p) => p.id !== id));
+    return { ok: true };
+  };
+
+  const createUserAccount: AuthContextValue['createUserAccount'] = ({
+    panelId,
+    displayName,
+    designation,
+    email,
+    password,
+  }) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPass = password.trim();
+    if (!displayName.trim() || !cleanEmail) {
+      return { ok: false, error: 'Name and email are required.' };
+    }
+    if (cleanPass.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
+    }
+    if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
+      return { ok: false, error: 'An account with this email already exists.' };
+    }
+    setAccounts((prev) => [
+      {
+        id: `acc-${Date.now().toString(36)}`,
+        panelId,
+        displayName: displayName.trim(),
+        designation: designation.trim() || 'Team Member',
+        email: cleanEmail,
+        password: cleanPass,
+        authProvider: isGmailAddress(cleanEmail) ? 'gmail' : 'password',
+        isActive: true,
+        createdAt: new Date().toISOString().slice(0, 10),
+      },
+      ...prev,
+    ]);
+    return { ok: true };
+  };
+
+  const updateUserAccount: AuthContextValue['updateUserAccount'] = (id, patch) => {
+    setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+    return { ok: true };
+  };
+
+  const deleteUserAccount: AuthContextValue['deleteUserAccount'] = (id) => {
+    if (session?.accountId === id) {
+      return { ok: false, error: 'You cannot delete the account currently signed in.' };
+    }
+    setAccounts((prev) => prev.filter((a) => a.id !== id));
+    return { ok: true };
   };
 
   return (
     <AuthContext.Provider
       value={{
         session,
+        panels,
+        accounts,
+        activePanel,
         login,
-        createAccount,
+        createAccountWithGmail,
         requestOtp,
         verifyOtpAndLogin,
         logout,
         canAccess,
+        createPanel,
+        updatePanel,
+        deletePanel,
+        createUserAccount,
+        updateUserAccount,
+        deleteUserAccount,
       }}
     >
       {children}

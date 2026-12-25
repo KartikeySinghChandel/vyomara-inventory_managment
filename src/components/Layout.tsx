@@ -13,13 +13,13 @@ import {
   Plus,
   Receipt,
   Settings,
+  ShieldCheck,
   Users,
   Warehouse,
   X,
 } from 'lucide-react';
 import { useInventory } from '../store/inventoryStore';
 import { useAuth } from '../store/authStore';
-import { PANEL_CONFIGS } from '../types/auth';
 import { daysFromNow, getStockStatus } from '../lib/utils';
 
 interface NavItem {
@@ -32,12 +32,10 @@ interface NavItem {
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { state } = useInventory();
-  const { session, logout, canAccess } = useAuth();
+  const { session, activePanel, logout, canAccess } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-
-  const activePanel = session ? PANEL_CONFIGS[session.role] : null;
 
   const handleLogout = () => {
     logout();
@@ -86,7 +84,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     },
     {
       title: 'System',
-      items: [{ to: '/settings', label: 'Settings & Backup', icon: Settings }],
+      items: [
+        { to: '/panels', label: 'Panels & Access', icon: ShieldCheck },
+        { to: '/settings', label: 'Settings & Backup', icon: Settings },
+      ],
     },
   ];
 
@@ -100,6 +101,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     '/barcodes': { title: 'Barcode Studio', sub: 'Code128 label generation, printing, and quick scanner' },
     '/parties': { title: 'Parties & Suppliers', sub: 'Customer and vendor directory with GST details' },
     '/reports': { title: 'Reports & Insights', sub: 'Stock ageing, fast vs slow-moving analysis, and valuation' },
+    '/panels': { title: 'Panels & Access', sub: 'Create custom panels, assign module permissions, and manage user accounts' },
     '/settings': { title: 'Settings & Backup', sub: 'Company profile, numbering prefixes, and JSON backup' },
   };
 
@@ -182,7 +184,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 {session.displayName}
               </span>
               <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${activePanel.accentBg} ${activePanel.accentText}`}>
-                {activePanel.shortLabel.replace(' Panel', '')}
+                {activePanel.shortName}
               </span>
             </div>
             <div className="text-[11px] text-muted truncate mt-0.5">{session.designation}</div>

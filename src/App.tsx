@@ -4,7 +4,8 @@ import { InventoryProvider } from './store/inventoryStore';
 import { AuthProvider, useAuth } from './store/authStore';
 import { Layout } from './components/Layout';
 import { AccessRestricted } from './components/AccessRestricted';
-import { LoginPortalPage, PanelLoginPage } from './pages/LoginPage';
+import { LoginPage } from './pages/LoginPage';
+import { PanelsPage } from './pages/PanelsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { GodownsPage } from './pages/GodownsPage';
@@ -33,19 +34,17 @@ const PublicOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
 const AppRoutes: React.FC = () => (
   <Routes>
-    {/* Unified Panel Selection + Dedicated Login Pages for Each Panel */}
+    {/* Single unified login page — no panel selector shown */}
     <Route
       path="/login"
       element={
         <PublicOnly>
-          <LoginPortalPage />
+          <LoginPage />
         </PublicOnly>
       }
     />
-    <Route path="/login/admin" element={<PanelLoginPage role="admin" />} />
-    <Route path="/login/godown" element={<PanelLoginPage role="godown" />} />
-    <Route path="/login/billing" element={<PanelLoginPage role="billing" />} />
-    <Route path="/login/manufacturing" element={<PanelLoginPage role="manufacturing" />} />
+    {/* Redirect legacy panel login URLs to the single unified login */}
+    <Route path="/login/*" element={<Navigate to="/login" replace />} />
 
     {/* Protected Application Modules */}
     <Route path="/" element={<ProtectedRoute path="/"><DashboardPage /></ProtectedRoute>} />
@@ -58,8 +57,8 @@ const AppRoutes: React.FC = () => (
     <Route path="/parties" element={<ProtectedRoute path="/parties"><PartiesPage /></ProtectedRoute>} />
     <Route path="/reports" element={<ProtectedRoute path="/reports"><ReportsPage /></ProtectedRoute>} />
     <Route path="/settings" element={<ProtectedRoute path="/settings"><SettingsPage /></ProtectedRoute>} />
+    <Route path="/panels" element={<ProtectedRoute path="/panels"><PanelsPage /></ProtectedRoute>} />
 
-    {/* Fallback */}
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 );
