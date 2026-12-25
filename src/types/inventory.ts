@@ -92,6 +92,8 @@ export interface Transaction {
   number: string;
   date: string;
   partyId: string;
+  partyName?: string;
+  partyPhone?: string;
   godownId: string;
   lines: TransactionLine[];
   subtotal: number;

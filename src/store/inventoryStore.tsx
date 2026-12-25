@@ -54,6 +54,8 @@ interface InventoryContextValue {
   createTransaction: (payload: {
     type: TransactionType;
     partyId: string;
+    partyName?: string;
+    partyPhone?: string;
     godownId: string;
     date: string;
     lines: TransactionLine[];
@@ -334,6 +336,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       number,
       date: payload.date,
       partyId: payload.partyId,
+      partyName: payload.partyName?.trim() || undefined,
+      partyPhone: payload.partyPhone?.trim() || undefined,
       godownId: payload.godownId,
       lines: payload.lines,
       subtotal,
@@ -343,7 +347,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       notes: payload.notes,
     };
 
-    const partyName = state.parties.find((p) => p.id === payload.partyId)?.name || 'Party';
+    const partyName =
+      payload.partyName?.trim() ||
+      state.parties.find((p) => p.id === payload.partyId)?.name ||
+      'Walk-in Customer';
     const newMovements: StockMovement[] = [];
     const newBatches = [...state.batches];
 

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FileText, MessageCircle, Plus, Printer, Trash2, Upload } from 'lucide-react';
+import { Barcode, FileText, MessageCircle, Plus, Printer, Trash2, Upload } from 'lucide-react';
 import { useInventory } from '../store/inventoryStore';
 import { PaymentStatus, Transaction, TransactionLine, TransactionType } from '../types/inventory';
 import { buildWhatsAppUrl, formatDate, formatINR, todayISO } from '../lib/utils';
@@ -9,10 +9,16 @@ import { Modal } from '../components/Modal';
 export const TransactionsPage: React.FC = () => {
   const { state, createTransaction, addItem } = useInventory();
   const billFileRef = useRef<HTMLInputElement | null>(null);
+  const scanInputRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<'all' | 'sale' | 'purchase'>('all');
   const [openModal, setOpenModal] = useState(false);
   const [txnType, setTxnType] = useState<TransactionType>('sale');
+  const [partyMode, setPartyMode] = useState<'manual' | 'saved'>('manual');
   const [partyId, setPartyId] = useState('');
+  const [manualPartyName, setManualPartyName] = useState('');
+  const [manualPartyPhone, setManualPartyPhone] = useState('');
+  const [scanCode, setScanCode] = useState('');
+  const [scanFeedback, setScanFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [godownId, setGodownId] = useState(state.godowns[0]?.id || '');
   const [date, setDate] = useState(todayISO());
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('paid');
@@ -31,19 +37,26 @@ export const TransactionsPage: React.FC = () => {
     const matchedParties = state.parties.filter((p) =>
       type === 'sale' ? p.type === 'customer' : p.type === 'supplier'
     );
+    setPartyMode(type === 'sale' ? 'manual' : 'saved');
     setPartyId(matchedParties[0]?.id || state.parties[0]?.id || '');
+    setManualPartyName('');
+    setManualPartyPhone('');
+    setScanCode('');
+    setScanFeedback(null);
     setGodownId(state.godowns[0]?.id || '');
     setDate(todayISO());
     setPaymentStatus('paid');
     setNotes('');
     const first = state.items[0];
     setLines(
-      first
+      type === 'sale'
+        ? []
+        : first
         ? [
             {
               itemId: first.id,
               qty: 1,
-              rate: type === 'sale' ? first.salePrice : first.purchasePrice,
+              rate: first.purchasePrice,
               gstRate: first.gstRate,
             },
           ]
@@ -55,6 +68,54 @@ export const TransactionsPage: React.FC = () => {
     setShowRawText(false);
     setUnmatchedRows([]);
     setOpenModal(true);
+  };
+
+  const handleScanAdd = (rawValue?: string) => {
+    const code = (rawValue ?? scanCode).trim().toLowerCase();
+    if (!code) return;
+
+    const item = state.items.find(
+      (i) => i.barcode.toLowerCase() === code || i.sku.toLowerCase() === code
+    );
+
+    if (!item) {
+      setScanFeedback({ ok: false, text: `No item found for barcode/SKU "${rawValue ?? scanCode}".` });
+      setScanCode('');
+      scanInputRef.current?.focus();
+      return;
+    }
+
+    if (txnType === 'sale') {
+      const avail = item.stockByGodown[godownId] || 0;
+      const inCart = lines
+        .filter((l) => l.itemId === item.id)
+        .reduce((s, l) => s + l.qty, 0);
+      if (inCart + 1 > avail) {
+        setScanFeedback({
+          ok: false,
+          text: `Only ${avail} ${item.unit} available in selected godown for "${item.name}".`,
+        });
+        setScanCode('');
+        scanInputRef.current?.focus();
+        return;
+      }
+    }
+
+    const rate = txnType === 'sale' ? item.salePrice : item.purchasePrice;
+    let nextQty = 1;
+    setLines((prev) => {
+      const existingIdx = prev.findIndex((l) => l.itemId === item.id);
+      if (existingIdx !== -1) {
+        nextQty = prev[existingIdx].qty + 1;
+        return prev.map((l, i) => (i === existingIdx ? { ...l, qty: nextQty } : l));
+      }
+      return [...prev, { itemId: item.id, qty: 1, rate, gstRate: item.gstRate }];
+    });
+
+    setScanFeedback({ ok: true, text: `Added "${item.name}" (Qty: ${nextQty})` });
+    setScanCode('');
+    setError('');
+    scanInputRef.current?.focus();
   };
 
   const handleBillFileUpload = async (file: File) => {
@@ -176,9 +237,15 @@ export const TransactionsPage: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (partyMode === 'manual' && !manualPartyName.trim()) {
+      setError(`Please enter ${txnType === 'sale' ? 'customer' : 'supplier'} name.`);
+      return;
+    }
     const res = createTransaction({
       type: txnType,
-      partyId,
+      partyId: partyMode === 'saved' ? partyId : '',
+      partyName: partyMode === 'manual' ? manualPartyName : undefined,
+      partyPhone: partyMode === 'manual' ? manualPartyPhone : undefined,
       godownId,
       date,
       lines,
@@ -194,8 +261,18 @@ export const TransactionsPage: React.FC = () => {
 
   const filtered = state.transactions.filter((t) => tab === 'all' || t.type === tab);
 
+  const getPartyDisplay = (txn: Transaction) => {
+    const saved = state.parties.find((p) => p.id === txn.partyId);
+    return {
+      name: txn.partyName || saved?.name || 'Walk-in Customer',
+      phone: txn.partyPhone || saved?.phone || '',
+      address: saved?.address || '',
+      gstin: saved?.gstin || '',
+    };
+  };
+
   const shareWhatsApp = (txn: Transaction) => {
-    const party = state.parties.find((p) => p.id === txn.partyId);
+    const party = getPartyDisplay(txn);
     const itemsText = txn.lines
       .map((l) => {
         const it = state.items.find((x) => x.id === l.itemId);
@@ -204,10 +281,10 @@ export const TransactionsPage: React.FC = () => {
       .join('\n');
     const msg = `*${state.settings.companyName}* — ${
       txn.type === 'sale' ? 'Tax Invoice' : 'Purchase Bill'
-    }\nNo: ${txn.number}\nDate: ${formatDate(txn.date)}\n\n${itemsText}\n\nSubtotal: ${formatINR(
+    }\nNo: ${txn.number}\nDate: ${formatDate(txn.date)}\nCustomer: ${party.name}\n\n${itemsText}\n\nSubtotal: ${formatINR(
       txn.subtotal
     )}\nGST: ${formatINR(txn.taxTotal)}\n*Total: ${formatINR(txn.grandTotal)}*`;
-    window.open(buildWhatsAppUrl(party?.phone || '', msg), '_blank', 'noopener,noreferrer');
+    window.open(buildWhatsAppUrl(party.phone, msg), '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -259,7 +336,7 @@ export const TransactionsPage: React.FC = () => {
             </thead>
             <tbody>
               {filtered.map((txn) => {
-                const party = state.parties.find((p) => p.id === txn.partyId);
+                const party = getPartyDisplay(txn);
                 const godown = state.godowns.find((g) => g.id === txn.godownId);
                 return (
                   <tr key={txn.id} className="hover:bg-paper/60">
@@ -270,7 +347,12 @@ export const TransactionsPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="v-td text-muted text-[12px]">{formatDate(txn.date)}</td>
-                    <td className="v-td font-medium text-ink">{party?.name || '—'}</td>
+                    <td className="v-td">
+                      <div className="font-medium text-ink">{party.name}</div>
+                      {party.phone && (
+                        <div className="text-[11px] font-mono text-muted">{party.phone}</div>
+                      )}
+                    </td>
                     <td className="v-td text-muted">{godown?.code || '—'}</td>
                     <td className="v-td">
                       <span
@@ -329,28 +411,83 @@ export const TransactionsPage: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="v-label">{txnType === 'sale' ? 'Customer' : 'Supplier'}</label>
-              <select value={partyId} onChange={(e) => setPartyId(e.target.value)} className="v-input" required>
-                {state.parties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.type})
-                  </option>
-                ))}
-              </select>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-lg bg-well p-0.5 text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => setPartyMode('manual')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition ${
+                    partyMode === 'manual' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {txnType === 'sale' ? 'Manual Customer' : 'Manual Supplier'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPartyMode('saved')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition ${
+                    partyMode === 'saved' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  Saved Party
+                </button>
+              </div>
+              <span className="text-[11px] text-muted">
+                {partyMode === 'manual'
+                  ? 'Used on invoice print & WhatsApp share'
+                  : 'Select from saved directory'}
+              </span>
             </div>
-            <div>
-              <label className="v-label">Godown</label>
-              <select value={godownId} onChange={(e) => setGodownId(e.target.value)} className="v-input">
-                {state.godowns.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="v-label">Date</label>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="v-input" />
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              {partyMode === 'manual' ? (
+                <>
+                  <div className="sm:col-span-1">
+                    <label className="v-label">{txnType === 'sale' ? 'Customer Name *' : 'Supplier Name *'}</label>
+                    <input
+                      value={manualPartyName}
+                      onChange={(e) => setManualPartyName(e.target.value)}
+                      placeholder="Enter name"
+                      className="v-input"
+                      required
+                    />
+                  </div>
+                  <div className="sm:col-span-1">
+                    <label className="v-label">Mobile Number</label>
+                    <input
+                      type="tel"
+                      value={manualPartyPhone}
+                      onChange={(e) => setManualPartyPhone(e.target.value.replace(/[^\d+\s-]/g, ''))}
+                      placeholder="9876543210"
+                      className="v-input font-mono"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="sm:col-span-2">
+                  <label className="v-label">{txnType === 'sale' ? 'Customer' : 'Supplier'}</label>
+                  <select value={partyId} onChange={(e) => setPartyId(e.target.value)} className="v-input" required>
+                    {state.parties.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="v-label">Godown</label>
+                <select value={godownId} onChange={(e) => setGodownId(e.target.value)} className="v-input">
+                  {state.godowns.map((g) => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="v-label">Date</label>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="v-input" />
+              </div>
             </div>
           </div>
 
@@ -448,15 +585,62 @@ export const TransactionsPage: React.FC = () => {
             </div>
           )}
 
+          {/* Instant Barcode Scanner Auto-Add Bar */}
+          <div className="rounded-lg border border-accent/30 bg-accent-soft/40 p-3 space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Barcode className="w-4 h-4 text-accent absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  ref={scanInputRef}
+                  type="text"
+                  value={scanCode}
+                  onChange={(e) => setScanCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleScanAdd();
+                    }
+                  }}
+                  placeholder="Scan barcode with scanner (auto-adds & increments Qty on repeat scan)..."
+                  className="v-input pl-9 font-mono bg-surface"
+                  autoFocus={txnType === 'sale'}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => handleScanAdd()}
+                className="v-btn-accent shrink-0"
+              >
+                Add
+              </button>
+            </div>
+            {scanFeedback && (
+              <div
+                className={`text-[12px] font-medium ${
+                  scanFeedback.ok ? 'text-ok' : 'text-danger'
+                }`}
+              >
+                {scanFeedback.text}
+              </div>
+            )}
+          </div>
+
           {/* Line items */}
           <div className="border border-line rounded-lg overflow-hidden">
             <div className="bg-paper px-3 py-2 border-b border-line flex items-center justify-between">
-              <span className="text-[12px] font-semibold text-ink-soft">Line Items</span>
+              <span className="text-[12px] font-semibold text-ink-soft">
+                Line Items ({lines.length})
+              </span>
               <button type="button" onClick={addLine} className="text-[12px] font-medium text-accent hover:text-accent-strong">
                 + Add Row
               </button>
             </div>
             <div className="p-3 space-y-2.5">
+              {lines.length === 0 && (
+                <div className="text-center py-4 text-[12.5px] text-muted">
+                  Scan a product barcode above to auto-add, or click <strong>+ Add Row</strong> to select manually.
+                </div>
+              )}
               {lines.map((line, idx) => {
                 const it = state.items.find((x) => x.id === line.itemId);
                 const avail = it?.stockByGodown[godownId] || 0;
@@ -592,7 +776,7 @@ export const TransactionsPage: React.FC = () => {
         maxWidth="max-w-2xl"
       >
         {previewTxn && (() => {
-          const party = state.parties.find((p) => p.id === previewTxn.partyId);
+          const party = getPartyDisplay(previewTxn);
           return (
             <div className="space-y-4">
               <div className="border border-doc-line rounded-lg p-6 bg-white text-doc-ink font-doc">
@@ -615,9 +799,10 @@ export const TransactionsPage: React.FC = () => {
                   <p className="font-semibold text-muted uppercase text-[10.5px]">
                     {previewTxn.type === 'sale' ? 'Billed To' : 'Supplier'}
                   </p>
-                  <p className="font-semibold mt-0.5">{party?.name}</p>
-                  <p className="text-muted">{party?.address}</p>
-                  {party?.gstin && <p className="font-mono text-[11.5px]">GSTIN: {party.gstin}</p>}
+                  <p className="font-semibold mt-0.5">{party.name}</p>
+                  {party.phone && <p className="font-mono text-[12px] text-muted">Mob: {party.phone}</p>}
+                  {party.address && <p className="text-muted">{party.address}</p>}
+                  {party.gstin && <p className="font-mono text-[11.5px]">GSTIN: {party.gstin}</p>}
                 </div>
 
                 <table className="w-full text-[12px] border border-doc-line mt-2">
