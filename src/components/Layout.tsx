@@ -188,6 +188,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               </span>
             </div>
             <div className="text-[11px] text-muted truncate mt-0.5">{session.designation}</div>
+            {session.trialEndsAt && (() => {
+              const daysLeft = Math.max(
+                0,
+                Math.ceil((new Date(session.trialEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+              );
+              return (
+                <div className="mt-2 px-2 py-1 rounded-md bg-accent-soft text-accent text-[10.5px] font-medium flex items-center justify-between">
+                  <span>Free Trial</span>
+                  <span className="font-mono font-semibold">{daysLeft}d left</span>
+                </div>
+              );
+            })()}
             <div className="flex items-center justify-between mt-2 pt-2 border-t border-line">
               <span className="flex items-center gap-1.5 text-[11px] text-muted">
                 <span className="w-1.5 h-1.5 rounded-full bg-ok" />

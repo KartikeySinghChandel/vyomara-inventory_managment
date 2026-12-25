@@ -174,6 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     displayName: account.displayName,
     designation: account.designation,
     isAdmin: Boolean(panel.isAdmin),
+    trialEndsAt: account.trialEndsAt,
     loggedInAt: new Date().toISOString(),
   });
 
@@ -235,6 +236,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       panels.find((p) => !p.isAdmin) ||
       panels[0];
 
+    const trialEndsAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
     const newAcc: AuthAccount = {
       id: `acc-${Date.now().toString(36)}`,
       panelId: defaultPanel.id,
@@ -244,6 +246,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password: cleanPass,
       authProvider: 'gmail',
       isActive: true,
+      trialEndsAt,
       createdAt: new Date().toISOString().slice(0, 10),
     };
 

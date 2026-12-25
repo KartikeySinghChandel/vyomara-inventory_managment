@@ -41,6 +41,7 @@ export interface AuthAccount {
   password: string;
   authProvider: 'password' | 'gmail';
   isActive: boolean;
+  trialEndsAt?: string;
   createdAt: string;
 }
 
@@ -53,6 +54,7 @@ export interface AuthSession {
   displayName: string;
   designation: string;
   isAdmin: boolean;
+  trialEndsAt?: string;
   loggedInAt: string;
 }
 

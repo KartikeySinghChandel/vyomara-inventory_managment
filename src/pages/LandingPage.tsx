@@ -108,6 +108,10 @@ const FEATURES = [
 
 const FAQS = [
   {
+    q: 'Is there a free trial before I pay?',
+    a: 'Yes! Every new account gets a full 15-day free trial with no credit card required. Explore stock tracking, GST billing, bulk CSV import, barcodes, and panels before choosing Beginner, Silver, or Gold.',
+  },
+  {
     q: 'How does Vyomara Inventory pricing compare to Vyapar?',
     a: 'Silver and Gold match Vyapar India plans exactly — Mobile ₹699/₹799, Desktop ₹3,799/₹4,099, and Desktop + Mobile ₹4,399/₹4,799 per year. Our Beginner plan is half the price of Silver in every section (₹349 Mobile, ₹1,899 Desktop, ₹2,199 Combo).',
   },
@@ -194,7 +198,7 @@ export const LandingPage: React.FC = () => {
         />
         <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 pt-14 pb-16 lg:pt-20 lg:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-6 space-y-5">
-            <span className="v-badge-accent">Part of the Vyomara ERP Suite</span>
+            <span className="v-badge-accent">Part of the Vyomara ERP Suite · 15-Day Free Trial</span>
             <h1 className="text-[34px] sm:text-[44px] font-semibold text-ink tracking-tight leading-[1.12]">
               Inventory management built for fast-growing businesses
             </h1>
@@ -206,7 +210,7 @@ export const LandingPage: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link to="/login" className="v-btn-primary px-5 py-2.5 text-[14px]">
-                Open Vyomara Inventory
+                Start 15-Day Free Trial
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <button
@@ -218,6 +222,9 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-[12.5px] text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-ok" /> 15 Days Free · No Card Needed
+              </span>
               <span className="inline-flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5 text-ok" /> GST Ready
               </span>
@@ -395,13 +402,13 @@ export const LandingPage: React.FC = () => {
       {/* Pricing Section — Matched to Vyapar India Pricing */}
       <section id="pricing" className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 lg:py-20">
         <div className="text-center max-w-2xl mx-auto mb-8">
-          <span className="v-badge-ok mb-2.5">Transparent Pricing · Matched to Vyapar</span>
+          <span className="v-badge-ok mb-2.5">15-Day Free Trial · No Credit Card Required</span>
           <h2 className="text-[28px] sm:text-[34px] font-semibold text-ink tracking-tight">
             Simple yearly plans for every business size
           </h2>
           <p className="text-[14.5px] text-muted mt-2">
-            Start with our affordable Beginner plan (half the price of Silver), or upgrade to
-            Silver & Gold matched to Vyapar India yearly pricing.
+            Try everything free for 15 days. Continue on Beginner (half the price of Silver), or
+            upgrade to Silver & Gold matched to Vyapar India yearly pricing.
           </p>
 
           {/* Platform Toggle */}
@@ -460,8 +467,11 @@ export const LandingPage: React.FC = () => {
               </ul>
             </div>
             <Link to="/login" className="v-btn-secondary w-full mt-7 py-2.5">
-              Choose Beginner
+              Start 15-Day Free Trial
             </Link>
+            <p className="text-center text-[11px] text-muted mt-2">
+              15 days free · No card required
+            </p>
           </div>
 
           {/* Silver Plan */}
@@ -500,8 +510,11 @@ export const LandingPage: React.FC = () => {
               </ul>
             </div>
             <Link to="/login" className="v-btn-primary w-full mt-7 py-2.5">
-              Choose Silver
+              Start 15-Day Free Trial
             </Link>
+            <p className="text-center text-[11px] text-muted mt-2">
+              15 days free · No card required
+            </p>
           </div>
 
           {/* Gold Plan */}
@@ -543,8 +556,11 @@ export const LandingPage: React.FC = () => {
               </ul>
             </div>
             <Link to="/login" className="v-btn-accent w-full mt-7 py-2.5">
-              Choose Gold <ArrowRight className="w-3.5 h-3.5" />
+              Start 15-Day Free Trial <ArrowRight className="w-3.5 h-3.5" />
             </Link>
+            <p className="text-center text-[11px] text-muted mt-2">
+              15 days free · Cancel anytime
+            </p>
           </div>
         </div>
       </section>
@@ -588,15 +604,15 @@ export const LandingPage: React.FC = () => {
         <div className="rounded-2xl bg-primary text-white p-8 sm:p-12 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="max-w-xl">
             <h2 className="text-[24px] sm:text-[28px] font-semibold tracking-tight">
-              Ready to take complete control of your inventory?
+              Start your 15-day free trial today
             </h2>
             <p className="text-[14px] text-white/70 mt-2">
-              Sign in or create an account with your Gmail address in under a minute.
+              Create an account with your Gmail address in under a minute — no credit card required.
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5 shrink-0">
             <Link to="/login" className="v-btn-accent px-5 py-2.5 text-[14px]">
-              Get Started Free <ArrowRight className="w-4 h-4" />
+              Start 15-Day Free Trial <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
