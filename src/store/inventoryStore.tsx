@@ -25,7 +25,7 @@ interface ActionResult {
 
 interface InventoryContextValue {
   state: InventoryState;
-  addItem: (item: Omit<Item, 'id' | 'createdAt' | 'lastSoldAt' | 'lastPurchasedAt'>) => void;
+  addItem: (item: Omit<Item, 'id' | 'createdAt' | 'lastSoldAt' | 'lastPurchasedAt'>) => string;
   bulkImportItems: (
     rows: {
       sku: string;
@@ -132,6 +132,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       items: [newItem, ...prev.items],
       movements: [...newMovements, ...prev.movements],
     }));
+    return id;
   };
 
   const bulkImportItems: InventoryContextValue['bulkImportItems'] = (

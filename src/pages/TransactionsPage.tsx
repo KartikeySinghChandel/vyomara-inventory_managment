@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { MessageCircle, Plus, Printer, Trash2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { FileText, MessageCircle, Plus, Printer, Trash2, Upload } from 'lucide-react';
 import { useInventory } from '../store/inventoryStore';
 import { PaymentStatus, Transaction, TransactionLine, TransactionType } from '../types/inventory';
 import { buildWhatsAppUrl, formatDate, formatINR, todayISO } from '../lib/utils';
+import { ParsedBillLine, parsePurchaseInvoiceFile } from '../lib/invoiceParser';
 import { Modal } from '../components/Modal';
 
 export const TransactionsPage: React.FC = () => {
-  const { state, createTransaction } = useInventory();
+  const { state, createTransaction, addItem } = useInventory();
+  const billFileRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<'all' | 'sale' | 'purchase'>('all');
   const [openModal, setOpenModal] = useState(false);
   const [txnType, setTxnType] = useState<TransactionType>('sale');
@@ -18,6 +20,11 @@ export const TransactionsPage: React.FC = () => {
   const [lines, setLines] = useState<TransactionLine[]>([]);
   const [error, setError] = useState('');
   const [previewTxn, setPreviewTxn] = useState<Transaction | null>(null);
+  const [parsingBill, setParsingBill] = useState(false);
+  const [billNotice, setBillNotice] = useState('');
+  const [extractedRawText, setExtractedRawText] = useState('');
+  const [showRawText, setShowRawText] = useState(false);
+  const [unmatchedRows, setUnmatchedRows] = useState<ParsedBillLine[]>([]);
 
   const openNew = (type: TransactionType) => {
     setTxnType(type);
@@ -43,7 +50,91 @@ export const TransactionsPage: React.FC = () => {
         : []
     );
     setError('');
+    setBillNotice('');
+    setExtractedRawText('');
+    setShowRawText(false);
+    setUnmatchedRows([]);
     setOpenModal(true);
+  };
+
+  const handleBillFileUpload = async (file: File) => {
+    setParsingBill(true);
+    setError('');
+    setBillNotice('');
+    setUnmatchedRows([]);
+    try {
+      const result = await parsePurchaseInvoiceFile(file, state.items);
+      setExtractedRawText(result.rawText);
+
+      if (result.detectedDate) setDate(result.detectedDate);
+      if (result.detectedRef && !notes) {
+        setNotes(`Imported from ${file.name} (Ref: ${result.detectedRef})`);
+      }
+
+      const matchedLines: TransactionLine[] = [];
+      const unmatched: ParsedBillLine[] = [];
+
+      for (const row of result.lines) {
+        if (row.matchedItemId) {
+          matchedLines.push({
+            itemId: row.matchedItemId,
+            qty: row.qty,
+            rate: row.rate,
+            gstRate: row.gstRate,
+          });
+        } else {
+          unmatched.push(row);
+        }
+      }
+
+      if (matchedLines.length > 0) {
+        setLines(matchedLines);
+      }
+      setUnmatchedRows(unmatched);
+
+      if (result.lines.length === 0) {
+        setError(
+          `Could not auto-detect item rows from "${file.name}". Click "View extracted text" to inspect what was read, or add rows manually.`
+        );
+      } else {
+        setBillNotice(
+          `Fetched ${matchedLines.length} matched item(s) from "${file.name}"${
+            unmatched.length > 0 ? ` · ${unmatched.length} new item(s) ready to add below.` : '.'
+          }`
+        );
+      }
+    } catch (err) {
+      setError(
+        `Failed to read "${file.name}". Ensure it is a text-based PDF (not a scanned image) or CSV file.`
+      );
+    } finally {
+      setParsingBill(false);
+      if (billFileRef.current) billFileRef.current.value = '';
+    }
+  };
+
+  const handleCreateAndAttachUnmatched = (row: ParsedBillLine, idx: number) => {
+    const rand = String(Math.floor(100000 + Math.random() * 899999));
+    const newId = addItem({
+      sku: `VYO-PUR-${rand.slice(0, 3)}`,
+      barcode: `8901234${rand}`,
+      name: row.suggestedName,
+      category: 'Purchased Items',
+      hsn: '8471',
+      unit: 'PCS',
+      purchasePrice: row.rate,
+      salePrice: Math.round(row.rate * 1.25),
+      gstRate: row.gstRate,
+      minStock: state.settings.defaultLowStock,
+      trackingType: 'standard',
+      stockByGodown: {},
+      isActive: true,
+    });
+    setLines((prev) => [
+      ...prev,
+      { itemId: newId, qty: row.qty, rate: row.rate, gstRate: row.gstRate },
+    ]);
+    setUnmatchedRows((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const updateLine = (idx: number, patch: Partial<TransactionLine>) => {
@@ -262,6 +353,100 @@ export const TransactionsPage: React.FC = () => {
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="v-input" />
             </div>
           </div>
+
+          {/* Auto-fetch Purchase Bill from PDF / CSV */}
+          {txnType === 'purchase' && (
+            <div className="rounded-xl border border-dashed border-accent/40 bg-accent-soft/40 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold text-ink leading-tight">
+                      Bulk Upload Purchase Bill (PDF / CSV)
+                    </div>
+                    <div className="text-[11.5px] text-muted truncate">
+                      Auto-fetch items, Qty, Rate & GST% straight into this bill
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {extractedRawText && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRawText((s) => !s)}
+                      className="text-[11.5px] font-medium text-accent hover:underline"
+                    >
+                      {showRawText ? 'Hide text' : 'View extracted text'}
+                    </button>
+                  )}
+                  <input
+                    ref={billFileRef}
+                    type="file"
+                    accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleBillFileUpload(f);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={parsingBill}
+                    onClick={() => billFileRef.current?.click()}
+                    className="v-btn-accent py-1.5 px-3 text-[12.5px]"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {parsingBill ? 'Reading Bill...' : 'Upload PDF / CSV'}
+                  </button>
+                </div>
+              </div>
+
+              {billNotice && (
+                <div className="rounded-lg bg-ok-soft border border-ok/25 text-ok text-[12px] font-medium px-3 py-2">
+                  {billNotice}
+                </div>
+              )}
+
+              {unmatchedRows.length > 0 && (
+                <div className="rounded-lg bg-surface border border-line p-2.5 space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-warn">
+                    New Items Detected (Not Yet in Catalog)
+                  </div>
+                  {unmatchedRows.map((row, idx) => (
+                    <div
+                      key={`${row.suggestedName}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 text-[12px] py-1 border-b last:border-b-0 border-line"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-medium text-ink">{row.suggestedName}</span>{' '}
+                        <span className="font-mono text-muted">
+                          × {row.qty} @ {formatINR(row.rate)} ({row.gstRate}% GST)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCreateAndAttachUnmatched(row, idx)}
+                        className="text-[11.5px] font-medium text-accent hover:underline shrink-0"
+                      >
+                        + Create & Add to Bill
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {showRawText && extractedRawText && (
+                <textarea
+                  readOnly
+                  rows={4}
+                  value={extractedRawText}
+                  className="v-input font-mono text-[11px] bg-surface"
+                />
+              )}
+            </div>
+          )}
 
           {/* Line items */}
           <div className="border border-line rounded-lg overflow-hidden">
