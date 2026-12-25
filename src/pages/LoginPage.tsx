@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   ArrowRight,
   Boxes,
   CheckCircle2,
@@ -189,13 +190,13 @@ export const LoginPage: React.FC = () => {
 
       {/* Right Auth Column */}
       <div className="lg:col-span-7 flex flex-col justify-between p-5 sm:p-8 lg:p-12">
-        <div className="flex items-center justify-between lg:justify-end">
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-white">
-              <Boxes className="w-4 h-4" />
-            </div>
-            <span className="text-[14px] font-semibold text-ink">Vyomara Inventory</span>
-          </div>
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-ink transition"
+          >
+            <ArrowLeft className="w-4 h-4" /> Home
+          </Link>
           <span className="text-[11.5px] font-mono text-muted">Vyomara ERP</span>
         </div>
 

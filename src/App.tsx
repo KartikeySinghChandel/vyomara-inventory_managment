@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './store/authStore';
 import { Layout } from './components/Layout';
 import { AccessRestricted } from './components/AccessRestricted';
 import { LoginPage } from './pages/LoginPage';
+import { LandingPage } from './pages/LandingPage';
 import { PanelsPage } from './pages/PanelsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ItemsPage } from './pages/ItemsPage';
@@ -32,8 +33,17 @@ const PublicOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
+const RootRoute: React.FC = () => {
+  const { session, canAccess } = useAuth();
+  if (!session) return <LandingPage />;
+  return <Layout>{canAccess('/') ? <DashboardPage /> : <AccessRestricted />}</Layout>;
+};
+
 const AppRoutes: React.FC = () => (
   <Routes>
+    {/* Public landing page also reachable directly at /home */}
+    <Route path="/home" element={<LandingPage />} />
+
     {/* Single unified login page — no panel selector shown */}
     <Route
       path="/login"
@@ -46,8 +56,8 @@ const AppRoutes: React.FC = () => (
     {/* Redirect legacy panel login URLs to the single unified login */}
     <Route path="/login/*" element={<Navigate to="/login" replace />} />
 
-    {/* Protected Application Modules */}
-    <Route path="/" element={<ProtectedRoute path="/"><DashboardPage /></ProtectedRoute>} />
+    {/* Root shows Landing Page when logged out, Dashboard when logged in */}
+    <Route path="/" element={<RootRoute />} />
     <Route path="/items" element={<ProtectedRoute path="/items"><ItemsPage /></ProtectedRoute>} />
     <Route path="/godowns" element={<ProtectedRoute path="/godowns"><GodownsPage /></ProtectedRoute>} />
     <Route path="/transactions" element={<ProtectedRoute path="/transactions"><TransactionsPage /></ProtectedRoute>} />
