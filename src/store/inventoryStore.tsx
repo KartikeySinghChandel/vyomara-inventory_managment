@@ -26,6 +26,24 @@ interface ActionResult {
 interface InventoryContextValue {
   state: InventoryState;
   addItem: (item: Omit<Item, 'id' | 'createdAt' | 'lastSoldAt' | 'lastPurchasedAt'>) => void;
+  bulkImportItems: (
+    rows: {
+      sku: string;
+      barcode: string;
+      name: string;
+      category: string;
+      hsn: string;
+      unit: string;
+      purchasePrice: number;
+      salePrice: number;
+      gstRate: number;
+      openingStock: number;
+      minStock: number;
+      trackingType: Item['trackingType'];
+    }[],
+    godownId: string,
+    duplicateMode: 'skip' | 'update'
+  ) => { added: number; updated: number; skipped: number };
   updateItem: (id: string, patch: Partial<Item>) => void;
   deleteItem: (id: string) => void;
   adjustStock: (itemId: string, godownId: string, qtyDelta: number, note?: string) => ActionResult;
@@ -114,6 +132,95 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       items: [newItem, ...prev.items],
       movements: [...newMovements, ...prev.movements],
     }));
+  };
+
+  const bulkImportItems: InventoryContextValue['bulkImportItems'] = (
+    rows,
+    godownId,
+    duplicateMode
+  ) => {
+    const now = todayISO();
+    const nextItems = [...state.items];
+    const newMovements: StockMovement[] = [];
+    const existingKeys = new Set(nextItems.map((it) => it.sku.toLowerCase()));
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const row of rows) {
+      const key = row.sku.toLowerCase();
+      if (existingKeys.has(key)) {
+        if (duplicateMode === 'skip') {
+          skipped++;
+          continue;
+        }
+        const existingIdx = nextItems.findIndex((it) => it.sku.toLowerCase() === key);
+        if (existingIdx !== -1) {
+          const existing = nextItems[existingIdx];
+          nextItems[existingIdx] = {
+            ...existing,
+            barcode: row.barcode || existing.barcode,
+            name: row.name,
+            category: row.category,
+            hsn: row.hsn,
+            unit: row.unit,
+            purchasePrice: row.purchasePrice,
+            salePrice: row.salePrice,
+            gstRate: row.gstRate,
+            minStock: row.minStock,
+            trackingType: row.trackingType,
+          };
+          updated++;
+        }
+      } else {
+        const id = uid('itm');
+        const stockByGodown: Record<string, number> =
+          row.openingStock > 0 && godownId ? { [godownId]: row.openingStock } : {};
+        nextItems.unshift({
+          id,
+          sku: row.sku,
+          barcode: row.barcode,
+          name: row.name,
+          category: row.category,
+          hsn: row.hsn,
+          unit: row.unit,
+          purchasePrice: row.purchasePrice,
+          salePrice: row.salePrice,
+          gstRate: row.gstRate,
+          minStock: row.minStock,
+          trackingType: row.trackingType,
+          stockByGodown,
+          lastSoldAt: null,
+          lastPurchasedAt: now,
+          createdAt: now,
+          isActive: true,
+        });
+        existingKeys.add(key);
+
+        if (row.openingStock > 0 && godownId) {
+          newMovements.push({
+            id: uid('mov'),
+            date: now,
+            type: 'opening',
+            itemId: id,
+            godownId,
+            qtyDelta: row.openingStock,
+            balanceAfter: row.openingStock,
+            reference: 'BULK-IMPORT',
+            note: 'Opening stock via CSV bulk import',
+          });
+        }
+        added++;
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      items: nextItems,
+      movements: [...newMovements, ...prev.movements],
+    }));
+
+    return { added, updated, skipped };
   };
 
   const updateItem: InventoryContextValue['updateItem'] = (id, patch) => {
@@ -534,6 +641,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       value={{
         state,
         addItem,
+        bulkImportItems,
         updateItem,
         deleteItem,
         adjustStock,

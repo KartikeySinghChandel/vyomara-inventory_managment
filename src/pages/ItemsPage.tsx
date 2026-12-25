@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Edit2, Plus, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Download, Edit2, Plus, Search, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { useInventory } from '../store/inventoryStore';
 import { Item, TrackingType } from '../types/inventory';
 import {
@@ -10,6 +10,7 @@ import {
   getTotalStock,
 } from '../lib/utils';
 import { Modal } from '../components/Modal';
+import { BulkImportModal } from '../components/BulkImportModal';
 
 export const ItemsPage: React.FC = () => {
   const { state, addItem, updateItem, deleteItem, adjustStock } = useInventory();
@@ -17,6 +18,7 @@ export const ItemsPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ok' | 'low' | 'out'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
   const [adjustItem, setAdjustItem] = useState<Item | null>(null);
   const [adjGodownId, setAdjGodownId] = useState(state.godowns[0]?.id || '');
@@ -213,6 +215,9 @@ export const ItemsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button onClick={() => setImportOpen(true)} className="v-btn-secondary">
+            <Upload className="w-3.5 h-3.5" /> Bulk Import
+          </button>
           <button onClick={exportCsv} className="v-btn-secondary">
             <Download className="w-3.5 h-3.5" /> Export CSV
           </button>
@@ -540,6 +545,8 @@ export const ItemsPage: React.FC = () => {
           </form>
         )}
       </Modal>
+
+      <BulkImportModal open={importOpen} onClose={() => setImportOpen(false)} />
     </div>
   );
 };
