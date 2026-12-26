@@ -34,12 +34,6 @@ interface AuthContextValue {
   accounts: AuthAccount[];
   activePanel: PanelDefinition | null;
   login: (email: string, password: string, remember?: boolean) => ActionResult;
-  createAccountWithGmail: (payload: {
-    displayName: string;
-    email: string;
-    password: string;
-    remember?: boolean;
-  }) => ActionResult;
   requestOtp: (email: string) => OtpSendResult;
   verifyOtpAndLogin: (
     email: string,
@@ -204,54 +198,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const next = makeSession(account, panel);
-    persistSession(next, remember);
-    setSession(next);
-    return { ok: true };
-  };
-
-  const createAccountWithGmail: AuthContextValue['createAccountWithGmail'] = ({
-    displayName,
-    email,
-    password,
-    remember = true,
-  }) => {
-    const cleanName = displayName.trim();
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPass = password.trim();
-
-    if (!cleanName) return { ok: false, error: 'Please enter your full name.' };
-    if (!isGmailAddress(cleanEmail)) {
-      return { ok: false, error: 'Please enter a valid Gmail address (ending with @gmail.com).' };
-    }
-    if (cleanPass.length < 6) {
-      return { ok: false, error: 'Password must be at least 6 characters long.' };
-    }
-    if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
-      return { ok: false, error: 'An account with this Gmail already exists. Please sign in.' };
-    }
-
-    // Default self-registered Gmail accounts to Billing/Standard panel (Admin can reassign anytime)
-    const defaultPanel =
-      panels.find((p) => p.id === 'panel-billing') ||
-      panels.find((p) => !p.isAdmin) ||
-      panels[0];
-
-    const trialEndsAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
-    const newAcc: AuthAccount = {
-      id: `acc-${Date.now().toString(36)}`,
-      panelId: defaultPanel.id,
-      displayName: cleanName,
-      designation: `${defaultPanel.shortName} User`,
-      email: cleanEmail,
-      password: cleanPass,
-      authProvider: 'gmail',
-      isActive: true,
-      trialEndsAt,
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-
-    setAccounts((prev) => [newAcc, ...prev]);
-    const next = makeSession(newAcc, defaultPanel);
     persistSession(next, remember);
     setSession(next);
     return { ok: true };
@@ -470,7 +416,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         accounts,
         activePanel,
         login,
-        createAccountWithGmail,
         requestOtp,
         verifyOtpAndLogin,
         logout,

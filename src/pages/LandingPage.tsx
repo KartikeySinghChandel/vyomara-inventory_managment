@@ -607,7 +607,7 @@ export const LandingPage: React.FC = () => {
               Start your 15-day free trial today
             </h2>
             <p className="text-[14px] text-white/70 mt-2">
-              Create an account with your Gmail address in under a minute — no credit card required.
+              Sign in with your assigned Vyomara account to start your 15-day free trial — no credit card required.
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5 shrink-0">

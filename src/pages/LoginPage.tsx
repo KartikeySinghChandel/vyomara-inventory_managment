@@ -11,25 +11,14 @@ import {
   Lock,
   Mail,
   RefreshCw,
-  User,
-  UserPlus,
 } from 'lucide-react';
 import { useAuth } from '../store/authStore';
 
-type AuthMode = 'signin' | 'signup' | 'otp';
-
-const GoogleMark: React.FC = () => (
-  <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-  </svg>
-);
+type AuthMode = 'signin' | 'otp';
 
 /* Single clean unified login page — automatically routes the user to their assigned panel */
 export const LoginPage: React.FC = () => {
-  const { login, createAccountWithGmail, requestOtp, verifyOtpAndLogin } = useAuth();
+  const { login, requestOtp, verifyOtpAndLogin } = useAuth();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<AuthMode>('signin');
@@ -41,12 +30,6 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [remember, setRemember] = useState(true);
-
-  // Create account (Gmail) state
-  const [fullName, setFullName] = useState('');
-  const [signupGmail, setSignupGmail] = useState('');
-  const [signupPass, setSignupPass] = useState('');
-  const [signupConfirm, setSignupConfirm] = useState('');
 
   // OTP state
   const [otpEmail, setOtpEmail] = useState('');
@@ -79,26 +62,6 @@ export const LoginPage: React.FC = () => {
     const res = login(email, password, remember);
     if (!res.ok) {
       setError(res.error || 'Sign in failed.');
-      return;
-    }
-    navigate('/');
-  };
-
-  const handleCreateAccount = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    if (signupPass !== signupConfirm) {
-      setError('Passwords do not match.');
-      return;
-    }
-    const res = createAccountWithGmail({
-      displayName: fullName,
-      email: signupGmail,
-      password: signupPass,
-      remember,
-    });
-    if (!res.ok) {
-      setError(res.error || 'Could not create account.');
       return;
     }
     navigate('/');
@@ -204,17 +167,11 @@ export const LoginPage: React.FC = () => {
           <div className="v-card p-6 sm:p-8">
             <div className="mb-5">
               <h2 className="text-[20px] font-semibold text-ink tracking-tight">
-                {mode === 'signin'
-                  ? 'Welcome back'
-                  : mode === 'signup'
-                  ? 'Create account with Gmail'
-                  : 'Login with OTP'}
+                {mode === 'signin' ? 'Welcome back' : 'Login with OTP'}
               </h2>
               <p className="text-[12.5px] text-muted mt-1">
                 {mode === 'signin'
                   ? 'Enter your email and password to open your account'
-                  : mode === 'signup'
-                  ? 'Register using your Gmail address to get started'
                   : 'Verify your registered email with a 6-digit code'}
               </p>
             </div>
@@ -298,114 +255,6 @@ export const LoginPage: React.FC = () => {
                   Sign In
                   <ArrowRight className="w-4 h-4" />
                 </button>
-
-                <div className="relative my-2 flex items-center">
-                  <div className="flex-1 border-t border-line" />
-                  <span className="px-3 text-[11px] uppercase tracking-wider text-muted">or</span>
-                  <div className="flex-1 border-t border-line" />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => switchMode('signup')}
-                  className="v-btn-secondary w-full py-2.5 text-[13px]"
-                >
-                  <GoogleMark />
-                  Create account with Gmail
-                </button>
-              </form>
-            )}
-
-            {/* CREATE ACCOUNT (GMAIL) */}
-            {mode === 'signup' && (
-              <form onSubmit={handleCreateAccount} className="space-y-3.5">
-                <div>
-                  <label className="v-label">Full Name</label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Your full name"
-                      className="v-input pl-9"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="v-label">Gmail Address</label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      value={signupGmail}
-                      onChange={(e) => setSignupGmail(e.target.value)}
-                      placeholder="yourname@gmail.com"
-                      className="v-input pl-9"
-                      autoComplete="email"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="v-label">Create Password</label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type={showPass ? 'text' : 'password'}
-                      required
-                      minLength={6}
-                      value={signupPass}
-                      onChange={(e) => setSignupPass(e.target.value)}
-                      placeholder="Minimum 6 characters"
-                      className="v-input pl-9 pr-10"
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPass((s) => !s)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink"
-                    >
-                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="v-label">Confirm Password</label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type={showPass ? 'text' : 'password'}
-                      required
-                      minLength={6}
-                      value={signupConfirm}
-                      onChange={(e) => setSignupConfirm(e.target.value)}
-                      placeholder="Re-enter password"
-                      className="v-input pl-9"
-                      autoComplete="new-password"
-                    />
-                  </div>
-                </div>
-
-                <button type="submit" className="v-btn-primary w-full py-2.5 text-[13.5px] mt-1">
-                  <UserPlus className="w-4 h-4" />
-                  Create Account
-                </button>
-
-                <p className="text-center text-[12.5px] text-muted pt-1">
-                  Already have an account?{' '}
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signin')}
-                    className="font-medium text-accent hover:text-accent-strong"
-                  >
-                    Sign in
-                  </button>
-                </p>
               </form>
             )}
 
