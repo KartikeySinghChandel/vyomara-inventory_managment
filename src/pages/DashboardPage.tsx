@@ -2,15 +2,17 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowDownLeft,
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  ClipboardList,
   Clock,
   IndianRupee,
   MessageCircle,
   Package,
-  Wallet,
+  TrendingUp,
   Warehouse,
 } from 'lucide-react';
 import {
@@ -39,6 +41,7 @@ import { Modal } from '../components/Modal';
 export const DashboardPage: React.FC = () => {
   const { state, recordPayment } = useInventory();
   const [pendingModalOpen, setPendingModalOpen] = useState(false);
+  const [payableModalOpen, setPayableModalOpen] = useState(false);
   const [lowStockModalOpen, setLowStockModalOpen] = useState(false);
   const [expiringModalOpen, setExpiringModalOpen] = useState(false);
   const [collectingId, setCollectingId] = useState<string | null>(null);
@@ -51,29 +54,40 @@ export const DashboardPage: React.FC = () => {
   const expiringBatches = state.batches
     .filter((b) => daysFromNow(b.expiryDate) <= 60)
     .sort((a, b) => daysFromNow(a.expiryDate) - daysFromNow(b.expiryDate));
+  const openPOs = (state.purchaseOrders || []).filter(
+    (p) => p.status !== 'converted' && p.status !== 'rejected'
+  ).length;
 
-  // Pending customer receivables (Sales Invoices with unpaid/partial balance)
-  const pendingSales = state.transactions
+  const mapPending = (type: 'sale' | 'purchase') =>
+    state.transactions
+      .filter((t) => t.type === type)
+      .map((t) => {
+        const paid =
+          t.amountPaid !== undefined
+            ? t.amountPaid
+            : t.paymentStatus === 'paid'
+            ? t.grandTotal
+            : 0;
+        const pending = Math.max(0, t.grandTotal - paid);
+        const savedParty = state.parties.find((p) => p.id === t.partyId);
+        const partyName =
+          t.partyName || savedParty?.name || (type === 'sale' ? 'Walk-in Customer' : 'Supplier');
+        const partyPhone = t.partyPhone || savedParty?.phone || '';
+        return { txn: t, paid, pending, partyName, partyPhone };
+      })
+      .filter((r) => r.pending > 0.01);
+
+  const pendingSales = mapPending('sale');
+  const pendingPurchases = mapPending('purchase');
+
+  const totalReceivable = pendingSales.reduce((s, r) => s + r.pending, 0);
+  const totalPayable = pendingPurchases.reduce((s, r) => s + r.pending, 0);
+  const totalSalesAmount = state.transactions
     .filter((t) => t.type === 'sale')
-    .map((t) => {
-      const paid =
-        t.amountPaid !== undefined
-          ? t.amountPaid
-          : t.paymentStatus === 'paid'
-          ? t.grandTotal
-          : 0;
-      const pending = Math.max(0, t.grandTotal - paid);
-      const savedParty = state.parties.find((p) => p.id === t.partyId);
-      const customerName = t.partyName || savedParty?.name || 'Walk-in Customer';
-      const customerPhone = t.partyPhone || savedParty?.phone || '';
-      return { txn: t, paid, pending, customerName, customerPhone };
-    })
-    .filter((r) => r.pending > 0.01);
+    .reduce((s, t) => s + t.grandTotal, 0);
 
-  const totalPendingAmount = pendingSales.reduce((s, r) => s + r.pending, 0);
-  const uniquePendingCustomers = new Set(
-    pendingSales.map((r) => r.customerName.toLowerCase())
-  ).size;
+  const uniqueReceivableCount = new Set(pendingSales.map((r) => r.partyName.toLowerCase())).size;
+  const uniquePayableCount = new Set(pendingPurchases.map((r) => r.partyName.toLowerCase())).size;
 
   const handleCollect = (txnId: string) => {
     const res = recordPayment(txnId, Number(collectAmt));
@@ -90,20 +104,8 @@ export const DashboardPage: React.FC = () => {
       (s, it) => s + (it.stockByGodown[g.id] || 0) * it.purchasePrice,
       0
     );
-    const units = state.items.reduce((s, it) => s + (it.stockByGodown[g.id] || 0), 0);
-    return { name: g.code, fullName: g.name, value: Math.round(val), units };
+    return { name: g.code, fullName: g.name, value: Math.round(val) };
   });
-
-  const categoryMap = new Map<string, number>();
-  for (const it of state.items) {
-    categoryMap.set(
-      it.category,
-      (categoryMap.get(it.category) || 0) + getTotalStock(it) * it.purchasePrice
-    );
-  }
-  const categoryData = Array.from(categoryMap.entries())
-    .map(([name, value]) => ({ name, value: Math.round(value) }))
-    .sort((a, b) => b.value - a.value);
 
   const fastMoving = state.items.filter((i) => daysSince(i.lastSoldAt) <= 14).length;
   const steadyMoving = state.items.filter(
@@ -112,13 +114,6 @@ export const DashboardPage: React.FC = () => {
   const slowMoving = state.items.filter((i) => daysSince(i.lastSoldAt) > 45).length;
 
   const recentMovements = state.movements.slice(0, 7);
-
-  const toneStyles: Record<string, string> = {
-    accent: 'bg-accent-soft text-accent',
-    ok: 'bg-ok-soft text-ok',
-    warn: 'bg-warn-soft text-warn',
-    danger: 'bg-danger-soft text-danger',
-  };
 
   const movLabel: Record<string, { label: string; cls: string }> = {
     purchase: { label: 'Purchase', cls: 'v-badge-ok' },
@@ -131,111 +126,283 @@ export const DashboardPage: React.FC = () => {
     build_out: { label: 'Used (RM)', cls: 'v-badge-warn' },
   };
 
-  return (
-    <div className="space-y-5">
-      {/* KPI row (includes clickable Pending Payment to Receive card) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-        <div className="v-card p-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[12px] font-medium text-muted">Total Stock Value</p>
-            <p className="text-[20px] font-semibold text-ink font-mono tabular-nums tracking-tight mt-1">
-              {formatINR(totalValue)}
-            </p>
-            <p className="text-[11.5px] text-muted mt-1 truncate">At purchase cost</p>
-          </div>
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${toneStyles.accent}`}>
-            <IndianRupee className="w-4 h-4" />
+  const renderPendingTable = (
+    rows: ReturnType<typeof mapPending>,
+    mode: 'receive' | 'pay'
+  ) => (
+    <div className="space-y-3.5">
+      {collectMsg && (
+        <div className="rounded-lg bg-ok-soft border border-ok/25 text-ok text-[12.5px] font-medium px-3.5 py-2 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" /> {collectMsg}
+        </div>
+      )}
+      {rows.length === 0 ? (
+        <div className="p-8 text-center text-[13px] text-muted">
+          {mode === 'receive'
+            ? 'No pending customer payments. All sales invoices are paid!'
+            : 'No pending supplier payments. All purchase bills are settled!'}
+        </div>
+      ) : (
+        <div className="border border-line rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <th className="v-th">{mode === 'receive' ? 'Customer' : 'Supplier'}</th>
+                  <th className="v-th">Bill / Date</th>
+                  <th className="v-th text-right">Total</th>
+                  <th className="v-th text-right">Paid</th>
+                  <th className="v-th text-right">Pending Due</th>
+                  <th className="v-th text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ txn, paid, pending, partyName, partyPhone }) => (
+                  <React.Fragment key={txn.id}>
+                    <tr className="hover:bg-paper/60">
+                      <td className="v-td">
+                        <div className="font-medium text-ink">{partyName}</div>
+                        {partyPhone && (
+                          <div className="text-[11px] font-mono text-muted">{partyPhone}</div>
+                        )}
+                      </td>
+                      <td className="v-td">
+                        <div className="font-mono text-[12px] text-ink">{txn.number}</div>
+                        <div className="text-[11px] text-muted">{formatDate(txn.date)}</div>
+                      </td>
+                      <td className="v-td text-right font-mono tabular-nums">
+                        {formatINR(txn.grandTotal)}
+                      </td>
+                      <td className="v-td text-right font-mono text-ok tabular-nums">
+                        {formatINR(paid)}
+                      </td>
+                      <td className="v-td text-right font-mono font-semibold text-danger tabular-nums">
+                        {formatINR(pending)}
+                      </td>
+                      <td className="v-td text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {mode === 'receive' && partyPhone && (
+                            <button
+                              type="button"
+                              title="Send WhatsApp reminder"
+                              onClick={() => {
+                                const msg = `Namaste ${partyName},\nFriendly reminder from *${state.settings.companyName}* for pending balance on Invoice *${txn.number}* (${formatDate(txn.date)}).\n\nTotal: ${formatINR(txn.grandTotal)}\nPaid: ${formatINR(paid)}\n*Pending Due: ${formatINR(pending)}*\n\nThank you!`;
+                                window.open(buildWhatsAppUrl(partyPhone, msg), '_blank', 'noopener,noreferrer');
+                              }}
+                              className="p-1.5 rounded-lg text-ok hover:bg-ok-soft"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCollectingId(collectingId === txn.id ? null : txn.id);
+                              setCollectAmt(String(Math.round(pending * 100) / 100));
+                            }}
+                            className="v-btn-accent py-1 px-2.5 text-[11.5px]"
+                          >
+                            {mode === 'receive' ? 'Collect' : 'Pay'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {collectingId === txn.id && (
+                      <tr className="bg-accent-soft/40">
+                        <td colSpan={6} className="px-4 py-2.5 border-b border-line">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <span className="text-[12px] text-ink-soft">
+                              Record payment (₹):
+                            </span>
+                            <input
+                              type="number"
+                              min="1"
+                              max={pending}
+                              step="0.01"
+                              value={collectAmt}
+                              onChange={(e) => setCollectAmt(e.target.value)}
+                              className="v-input font-mono py-1 px-2 text-[12.5px] w-32"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleCollect(txn.id)}
+                              className="v-btn-primary py-1 px-3 text-[12px]"
+                            >
+                              Save Payment
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
+      )}
+    </div>
+  );
 
-        {/* CLICKABLE PENDING RECEIVABLES CARD */}
+  return (
+    <div className="space-y-5">
+      {/* VYAPAR SIGNATURE TOP ROW: Total Receivable | Total Payable | Total Sale */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           type="button"
           onClick={() => setPendingModalOpen(true)}
-          className="v-card p-4 flex items-start justify-between gap-3 text-left hover:border-danger/50 hover:shadow-pop transition cursor-pointer group"
+          className="v-card p-5 text-left hover:border-ok/50 hover:shadow-pop transition cursor-pointer group border-l-4 border-l-ok"
         >
-          <div className="min-w-0">
-            <p className="text-[12px] font-medium text-muted flex items-center gap-1">
-              Pending to Receive
-              <ArrowRight className="w-3 h-3 text-accent opacity-0 group-hover:opacity-100 transition" />
-            </p>
-            <p className={`text-[20px] font-semibold font-mono tabular-nums tracking-tight mt-1 ${totalPendingAmount > 0 ? 'text-danger' : 'text-ok'}`}>
-              {formatINR(totalPendingAmount)}
-            </p>
-            <p className="text-[11.5px] text-muted mt-1 truncate">
-              {uniquePendingCustomers > 0
-                ? `${uniquePendingCustomers} customer(s) · Click for list`
-                : 'All invoices paid'}
-            </p>
-          </div>
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${totalPendingAmount > 0 ? toneStyles.danger : toneStyles.ok}`}>
-            <Wallet className="w-4 h-4" />
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[12.5px] font-medium text-muted flex items-center gap-1.5">
+                <ArrowDownLeft className="w-4 h-4 text-ok" />
+                Total Receivable
+                <span className="text-[11px] text-muted font-normal">(You’ll Get)</span>
+              </p>
+              <p className="text-[26px] font-semibold font-mono text-ink tabular-nums tracking-tight mt-1.5">
+                {formatINR(totalReceivable)}
+              </p>
+              <p className="text-[12px] text-muted mt-1 flex items-center gap-1">
+                {uniqueReceivableCount > 0
+                  ? `${uniqueReceivableCount} customer(s) pending · Click to view`
+                  : 'All invoices paid in full'}
+                <ArrowRight className="w-3 h-3 text-ok opacity-0 group-hover:opacity-100 transition" />
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-ok-soft text-ok flex items-center justify-center shrink-0">
+              <IndianRupee className="w-5 h-5" />
+            </div>
           </div>
         </button>
 
-        <div className="v-card p-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[12px] font-medium text-muted">Total Units in Stock</p>
-            <p className="text-[20px] font-semibold text-ink font-mono tabular-nums tracking-tight mt-1">
-              {formatNum(totalUnits)}
-            </p>
-            <p className="text-[11.5px] text-muted mt-1 truncate">
-              {state.items.length} SKUs · {state.godowns.length} godowns
-            </p>
+        <button
+          type="button"
+          onClick={() => setPayableModalOpen(true)}
+          className="v-card p-5 text-left hover:border-danger/50 hover:shadow-pop transition cursor-pointer group border-l-4 border-l-danger"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[12.5px] font-medium text-muted flex items-center gap-1.5">
+                <ArrowUpRight className="w-4 h-4 text-danger" />
+                Total Payable
+                <span className="text-[11px] text-muted font-normal">(You’ll Pay)</span>
+              </p>
+              <p className="text-[26px] font-semibold font-mono text-ink tabular-nums tracking-tight mt-1.5">
+                {formatINR(totalPayable)}
+              </p>
+              <p className="text-[12px] text-muted mt-1 flex items-center gap-1">
+                {uniquePayableCount > 0
+                  ? `${uniquePayableCount} supplier(s) pending · Click to view`
+                  : 'All supplier bills settled'}
+                <ArrowRight className="w-3 h-3 text-danger opacity-0 group-hover:opacity-100 transition" />
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-danger-soft text-danger flex items-center justify-center shrink-0">
+              <ArrowUpRight className="w-5 h-5" />
+            </div>
           </div>
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${toneStyles.ok}`}>
+        </button>
+
+        <Link
+          to="/transactions"
+          className="v-card p-5 text-left hover:border-accent/50 hover:shadow-pop transition group border-l-4 border-l-accent"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[12.5px] font-medium text-muted flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4 text-accent" />
+                Total Sales
+              </p>
+              <p className="text-[26px] font-semibold font-mono text-ink tabular-nums tracking-tight mt-1.5">
+                {formatINR(totalSalesAmount)}
+              </p>
+              <p className="text-[12px] text-muted mt-1 flex items-center gap-1">
+                {state.transactions.filter((t) => t.type === 'sale').length} invoice(s) recorded
+                <ArrowRight className="w-3 h-3 text-accent opacity-0 group-hover:opacity-100 transition" />
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-accent-soft text-accent flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5" />
+            </div>
+          </div>
+        </Link>
+      </div>
+
+      {/* INVENTORY SUMMARY STRIP (Clickable cards like Vyapar!) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Link to="/items" className="v-card p-4 flex items-center justify-between gap-3 hover:border-line-strong transition">
+          <div>
+            <p className="text-[11.5px] font-medium text-muted">Stock Value</p>
+            <p className="text-[19px] font-semibold font-mono text-ink tabular-nums mt-0.5">
+              {formatINR(totalValue)}
+            </p>
+            <p className="text-[11px] text-muted mt-0.5">{formatNum(totalUnits)} units · {state.items.length} SKUs</p>
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
             <Package className="w-4 h-4" />
           </div>
-        </div>
+        </Link>
 
-        {/* CLICKABLE LOW / OUT OF STOCK CARD */}
         <button
           type="button"
           onClick={() => setLowStockModalOpen(true)}
-          className="v-card p-4 flex items-start justify-between gap-3 text-left hover:border-warn/50 hover:shadow-pop transition cursor-pointer group"
+          className="v-card p-4 flex items-center justify-between gap-3 text-left hover:border-warn/50 hover:shadow-pop transition cursor-pointer group"
         >
-          <div className="min-w-0">
-            <p className="text-[12px] font-medium text-muted flex items-center gap-1">
+          <div>
+            <p className="text-[11.5px] font-medium text-muted flex items-center gap-1">
               Low / Out of Stock
               <ArrowRight className="w-3 h-3 text-warn opacity-0 group-hover:opacity-100 transition" />
             </p>
-            <p className="text-[20px] font-semibold text-ink font-mono tabular-nums tracking-tight mt-1">
+            <p className="text-[19px] font-semibold font-mono text-ink tabular-nums mt-0.5">
               {lowStockItems.length}
             </p>
-            <p className="text-[11.5px] text-muted mt-1 truncate">
+            <p className="text-[11px] text-muted mt-0.5">
               {state.items.filter((i) => getTotalStock(i) === 0).length} out of stock · Click for list
             </p>
           </div>
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${lowStockItems.length > 0 ? toneStyles.warn : toneStyles.ok}`}>
+          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${lowStockItems.length > 0 ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'}`}>
             <AlertTriangle className="w-4 h-4" />
           </div>
         </button>
 
-        {/* CLICKABLE EXPIRING ≤ 60 DAYS CARD */}
         <button
           type="button"
           onClick={() => setExpiringModalOpen(true)}
-          className="v-card p-4 flex items-start justify-between gap-3 text-left hover:border-danger/50 hover:shadow-pop transition cursor-pointer group"
+          className="v-card p-4 flex items-center justify-between gap-3 text-left hover:border-danger/50 hover:shadow-pop transition cursor-pointer group"
         >
-          <div className="min-w-0">
-            <p className="text-[12px] font-medium text-muted flex items-center gap-1">
+          <div>
+            <p className="text-[11.5px] font-medium text-muted flex items-center gap-1">
               Expiring ≤ 60 Days
               <ArrowRight className="w-3 h-3 text-danger opacity-0 group-hover:opacity-100 transition" />
             </p>
-            <p className="text-[20px] font-semibold text-ink font-mono tabular-nums tracking-tight mt-1">
+            <p className="text-[19px] font-semibold font-mono text-ink tabular-nums mt-0.5">
               {expiringBatches.length}
             </p>
-            <p className="text-[11.5px] text-muted mt-1 truncate">
+            <p className="text-[11px] text-muted mt-0.5">
               {expiringBatches.filter((b) => daysFromNow(b.expiryDate) < 0).length} expired · Click for list
             </p>
           </div>
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${expiringBatches.length > 0 ? toneStyles.danger : toneStyles.ok}`}>
+          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${expiringBatches.length > 0 ? 'bg-danger-soft text-danger' : 'bg-ok-soft text-ok'}`}>
             <Clock className="w-4 h-4" />
           </div>
         </button>
+
+        <Link to="/purchase-orders" className="v-card p-4 flex items-center justify-between gap-3 hover:border-line-strong transition">
+          <div>
+            <p className="text-[11.5px] font-medium text-muted">Open Purchase Orders</p>
+            <p className="text-[19px] font-semibold font-mono text-ink tabular-nums mt-0.5">
+              {openPOs}
+            </p>
+            <p className="text-[11px] text-muted mt-0.5">Pending distributor confirmation</p>
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-well text-ink-soft flex items-center justify-center shrink-0">
+            <ClipboardList className="w-4 h-4" />
+          </div>
+        </Link>
       </div>
 
-      {/* Charts row */}
+      {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="v-card p-5 lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
@@ -247,7 +414,7 @@ export const DashboardPage: React.FC = () => {
               Manage Godowns <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          <div className="h-[240px]">
+          <div className="h-[230px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={godownChartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E6E8EC" vertical={false} />
@@ -280,8 +447,7 @@ export const DashboardPage: React.FC = () => {
         <div className="v-card p-5 flex flex-col justify-between">
           <div>
             <h2 className="text-[14px] font-semibold text-ink">Movement Velocity</h2>
-            <p className="text-[12px] text-muted mt-0.5">Fast vs slow-moving SKU distribution</p>
-
+            <p className="text-[12px] text-muted mt-0.5">Fast vs slow-moving SKU breakdown</p>
             <div className="mt-5 space-y-3.5">
               {[
                 { label: 'Fast-Moving (≤ 14 days)', count: fastMoving, color: 'bg-ok', pct: (fastMoving / Math.max(state.items.length, 1)) * 100 },
@@ -301,237 +467,91 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-4 mt-5 border-t border-line">
-            <p className="text-[11.5px] font-medium text-muted mb-2">Top Category Value</p>
-            <div className="space-y-1.5">
-              {categoryData.slice(0, 3).map((c) => (
-                <div key={c.name} className="flex items-center justify-between text-[12.5px]">
-                  <span className="text-ink-soft truncate pr-2">{c.name}</span>
-                  <span className="font-mono text-ink tabular-nums">{formatINR(c.value)}</span>
-                </div>
-              ))}
-            </div>
-            <Link
-              to="/reports"
-              className="mt-3 text-[12px] font-medium text-accent hover:text-accent-strong inline-flex items-center gap-1"
-            >
-              Open Stock Ageing Report <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
+          <Link
+            to="/reports"
+            className="mt-5 pt-4 border-t border-line text-[12px] font-medium text-accent hover:text-accent-strong inline-flex items-center gap-1"
+          >
+            Open Stock Ageing Report <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       </div>
 
-      {/* Bottom row: Low Stock Alerts + Recent Movements */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="v-card lg:col-span-2 overflow-hidden flex flex-col">
-          <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-warn" />
-              <h2 className="text-[14px] font-semibold text-ink">Low Stock Alerts</h2>
-            </div>
-            <Link to="/items" className="text-[12px] font-medium text-accent hover:text-accent-strong">
-              View All
-            </Link>
+      {/* Bottom Recent Stock Movements */}
+      <div className="v-card overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Warehouse className="w-4 h-4 text-muted" />
+            <h2 className="text-[14px] font-semibold text-ink">Recent Stock Movements</h2>
           </div>
-          <div className="divide-y divide-line flex-1">
-            {lowStockItems.length === 0 ? (
-              <div className="p-6 text-center text-[13px] text-muted">All items are above minimum stock levels.</div>
-            ) : (
-              lowStockItems.slice(0, 6).map((item) => {
-                const qty = getTotalStock(item);
-                const isOut = qty <= 0;
+          <Link to="/reports" className="text-[12px] font-medium text-accent hover:text-accent-strong">
+            Full Ledger
+          </Link>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className="v-th">Date</th>
+                <th className="v-th">Item</th>
+                <th className="v-th">Type</th>
+                <th className="v-th">Reference</th>
+                <th className="v-th text-right">Delta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recentMovements.map((mov) => {
+                const item = state.items.find((i) => i.id === mov.itemId);
+                const meta = movLabel[mov.type] || { label: mov.type, cls: 'v-badge-neutral' };
+                const positive = mov.qtyDelta > 0;
                 return (
-                  <div key={item.id} className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-paper/70">
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-ink truncate">{item.name}</p>
-                      <p className="text-[11.5px] text-muted font-mono">
-                        {item.sku} · Min {item.minStock} {item.unit}
-                      </p>
-                    </div>
-                    <span className={isOut ? 'v-badge-danger font-mono' : 'v-badge-warn font-mono'}>
-                      {qty} {item.unit}
-                    </span>
-                  </div>
+                  <tr key={mov.id} className="hover:bg-paper/60">
+                    <td className="v-td whitespace-nowrap text-muted text-[12px]">{formatDate(mov.date)}</td>
+                    <td className="v-td font-medium text-ink max-w-[260px] truncate">{item?.name || 'Item'}</td>
+                    <td className="v-td">
+                      <span className={meta.cls}>{meta.label}</span>
+                    </td>
+                    <td className="v-td font-mono text-[12px] text-muted">{mov.reference}</td>
+                    <td className="v-td text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                      <span className={positive ? 'text-ok inline-flex items-center gap-0.5' : 'text-danger inline-flex items-center gap-0.5'}>
+                        {positive ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
+                        {positive ? `+${mov.qtyDelta}` : mov.qtyDelta}
+                      </span>
+                    </td>
+                  </tr>
                 );
-              })
-            )}
-          </div>
-        </div>
-
-        <div className="v-card lg:col-span-3 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Warehouse className="w-4 h-4 text-muted" />
-              <h2 className="text-[14px] font-semibold text-ink">Recent Stock Movements</h2>
-            </div>
-            <Link to="/reports" className="text-[12px] font-medium text-accent hover:text-accent-strong">
-              Full Ledger
-            </Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr>
-                  <th className="v-th">Date</th>
-                  <th className="v-th">Item</th>
-                  <th className="v-th">Type</th>
-                  <th className="v-th">Reference</th>
-                  <th className="v-th text-right">Delta</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentMovements.map((mov) => {
-                  const item = state.items.find((i) => i.id === mov.itemId);
-                  const meta = movLabel[mov.type] || { label: mov.type, cls: 'v-badge-neutral' };
-                  const positive = mov.qtyDelta > 0;
-                  return (
-                    <tr key={mov.id} className="hover:bg-paper/60">
-                      <td className="v-td whitespace-nowrap text-muted text-[12px]">{formatDate(mov.date)}</td>
-                      <td className="v-td font-medium text-ink max-w-[200px] truncate">{item?.name || 'Item'}</td>
-                      <td className="v-td">
-                        <span className={meta.cls}>{meta.label}</span>
-                      </td>
-                      <td className="v-td font-mono text-[12px] text-muted">{mov.reference}</td>
-                      <td className="v-td text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                        <span className={positive ? 'text-ok inline-flex items-center gap-0.5' : 'text-danger inline-flex items-center gap-0.5'}>
-                          {positive ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
-                          {positive ? `+${mov.qtyDelta}` : mov.qtyDelta}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* Pending Customer Payments Modal */}
+      {/* Modals */}
       <Modal
         open={pendingModalOpen}
         onClose={() => {
           setPendingModalOpen(false);
           setCollectingId(null);
         }}
-        title="Pending Customer Payments"
-        subtitle={`Total pending to receive: ${formatINR(totalPendingAmount)} from ${uniquePendingCustomers} customer(s)`}
+        title="Total Receivable — Pending Customer Payments"
+        subtitle={`Total to receive: ${formatINR(totalReceivable)} from ${uniqueReceivableCount} customer(s)`}
         maxWidth="max-w-3xl"
       >
-        <div className="space-y-3.5">
-          {collectMsg && (
-            <div className="rounded-lg bg-ok-soft border border-ok/25 text-ok text-[12.5px] font-medium px-3.5 py-2 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4" /> {collectMsg}
-            </div>
-          )}
-
-          {pendingSales.length === 0 ? (
-            <div className="p-8 text-center text-[13px] text-muted">
-              No pending customer payments. All sales invoices are paid in full!
-            </div>
-          ) : (
-            <div className="border border-line rounded-lg overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr>
-                      <th className="v-th">Customer</th>
-                      <th className="v-th">Invoice / Date</th>
-                      <th className="v-th text-right">Total</th>
-                      <th className="v-th text-right">Paid</th>
-                      <th className="v-th text-right">Pending Due</th>
-                      <th className="v-th text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pendingSales.map(({ txn, paid, pending, customerName, customerPhone }) => (
-                      <React.Fragment key={txn.id}>
-                        <tr className="hover:bg-paper/60">
-                          <td className="v-td">
-                            <div className="font-medium text-ink">{customerName}</div>
-                            {customerPhone && (
-                              <div className="text-[11px] font-mono text-muted">{customerPhone}</div>
-                            )}
-                          </td>
-                          <td className="v-td">
-                            <div className="font-mono text-[12px] text-ink">{txn.number}</div>
-                            <div className="text-[11px] text-muted">{formatDate(txn.date)}</div>
-                          </td>
-                          <td className="v-td text-right font-mono tabular-nums">
-                            {formatINR(txn.grandTotal)}
-                          </td>
-                          <td className="v-td text-right font-mono text-ok tabular-nums">
-                            {formatINR(paid)}
-                          </td>
-                          <td className="v-td text-right font-mono font-semibold text-danger tabular-nums">
-                            {formatINR(pending)}
-                          </td>
-                          <td className="v-td text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              {customerPhone && (
-                                <button
-                                  type="button"
-                                  title="Send WhatsApp reminder"
-                                  onClick={() => {
-                                    const msg = `Namaste ${customerName},\nFriendly reminder from *${state.settings.companyName}* regarding pending balance for Invoice *${txn.number}* (${formatDate(txn.date)}).\n\nTotal: ${formatINR(txn.grandTotal)}\nPaid: ${formatINR(paid)}\n*Pending Due: ${formatINR(pending)}*\n\nThank you!`;
-                                    window.open(buildWhatsAppUrl(customerPhone, msg), '_blank', 'noopener,noreferrer');
-                                  }}
-                                  className="p-1.5 rounded-lg text-ok hover:bg-ok-soft"
-                                >
-                                  <MessageCircle className="w-4 h-4" />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCollectingId(collectingId === txn.id ? null : txn.id);
-                                  setCollectAmt(String(Math.round(pending * 100) / 100));
-                                }}
-                                className="v-btn-accent py-1 px-2.5 text-[11.5px]"
-                              >
-                                Collect
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        {collectingId === txn.id && (
-                          <tr className="bg-accent-soft/40">
-                            <td colSpan={6} className="px-4 py-2.5 border-b border-line">
-                              <div className="flex flex-wrap items-center justify-end gap-2">
-                                <span className="text-[12px] text-ink-soft">
-                                  Record payment received (₹):
-                                </span>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max={pending}
-                                  step="0.01"
-                                  value={collectAmt}
-                                  onChange={(e) => setCollectAmt(e.target.value)}
-                                  className="v-input font-mono py-1 px-2 text-[12.5px] w-32"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleCollect(txn.id)}
-                                  className="v-btn-primary py-1 px-3 text-[12px]"
-                                >
-                                  Save Payment
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
+        {renderPendingTable(pendingSales, 'receive')}
       </Modal>
 
-      {/* Low / Out of Stock Items Modal */}
+      <Modal
+        open={payableModalOpen}
+        onClose={() => {
+          setPayableModalOpen(false);
+          setCollectingId(null);
+        }}
+        title="Total Payable — Pending Supplier Bills"
+        subtitle={`Total to pay: ${formatINR(totalPayable)} to ${uniquePayableCount} supplier(s)`}
+        maxWidth="max-w-3xl"
+      >
+        {renderPendingTable(pendingPurchases, 'pay')}
+      </Modal>
+
       <Modal
         open={lowStockModalOpen}
         onClose={() => setLowStockModalOpen(false)}
@@ -597,25 +617,16 @@ export const DashboardPage: React.FC = () => {
           )}
 
           <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-line">
-            <Link
-              to="/items"
-              onClick={() => setLowStockModalOpen(false)}
-              className="v-btn-secondary"
-            >
+            <Link to="/items" onClick={() => setLowStockModalOpen(false)} className="v-btn-secondary">
               Open Items & Catalog
             </Link>
-            <Link
-              to="/purchase-orders"
-              onClick={() => setLowStockModalOpen(false)}
-              className="v-btn-primary"
-            >
+            <Link to="/purchase-orders" onClick={() => setLowStockModalOpen(false)} className="v-btn-primary">
               Create PO to Restock <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
       </Modal>
 
-      {/* Expiring ≤ 60 Days Batches Modal */}
       <Modal
         open={expiringModalOpen}
         onClose={() => setExpiringModalOpen(false)}
@@ -682,11 +693,7 @@ export const DashboardPage: React.FC = () => {
           )}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-line">
-            <Link
-              to="/batches"
-              onClick={() => setExpiringModalOpen(false)}
-              className="v-btn-primary"
-            >
+            <Link to="/batches" onClick={() => setExpiringModalOpen(false)} className="v-btn-primary">
               Open Batches & Expiry <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
