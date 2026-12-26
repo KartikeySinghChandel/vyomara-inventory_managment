@@ -39,6 +39,8 @@ import { Modal } from '../components/Modal';
 export const DashboardPage: React.FC = () => {
   const { state, recordPayment } = useInventory();
   const [pendingModalOpen, setPendingModalOpen] = useState(false);
+  const [lowStockModalOpen, setLowStockModalOpen] = useState(false);
+  const [expiringModalOpen, setExpiringModalOpen] = useState(false);
   const [collectingId, setCollectingId] = useState<string | null>(null);
   const [collectAmt, setCollectAmt] = useState('');
   const [collectMsg, setCollectMsg] = useState('');
@@ -186,35 +188,51 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="v-card p-4 flex items-start justify-between gap-3">
+        {/* CLICKABLE LOW / OUT OF STOCK CARD */}
+        <button
+          type="button"
+          onClick={() => setLowStockModalOpen(true)}
+          className="v-card p-4 flex items-start justify-between gap-3 text-left hover:border-warn/50 hover:shadow-pop transition cursor-pointer group"
+        >
           <div className="min-w-0">
-            <p className="text-[12px] font-medium text-muted">Low / Out of Stock</p>
+            <p className="text-[12px] font-medium text-muted flex items-center gap-1">
+              Low / Out of Stock
+              <ArrowRight className="w-3 h-3 text-warn opacity-0 group-hover:opacity-100 transition" />
+            </p>
             <p className="text-[20px] font-semibold text-ink font-mono tabular-nums tracking-tight mt-1">
               {lowStockItems.length}
             </p>
             <p className="text-[11.5px] text-muted mt-1 truncate">
-              {state.items.filter((i) => getTotalStock(i) === 0).length} out of stock right now
+              {state.items.filter((i) => getTotalStock(i) === 0).length} out of stock · Click for list
             </p>
           </div>
           <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${lowStockItems.length > 0 ? toneStyles.warn : toneStyles.ok}`}>
             <AlertTriangle className="w-4 h-4" />
           </div>
-        </div>
+        </button>
 
-        <div className="v-card p-4 flex items-start justify-between gap-3">
+        {/* CLICKABLE EXPIRING ≤ 60 DAYS CARD */}
+        <button
+          type="button"
+          onClick={() => setExpiringModalOpen(true)}
+          className="v-card p-4 flex items-start justify-between gap-3 text-left hover:border-danger/50 hover:shadow-pop transition cursor-pointer group"
+        >
           <div className="min-w-0">
-            <p className="text-[12px] font-medium text-muted">Expiring ≤ 60 Days</p>
+            <p className="text-[12px] font-medium text-muted flex items-center gap-1">
+              Expiring ≤ 60 Days
+              <ArrowRight className="w-3 h-3 text-danger opacity-0 group-hover:opacity-100 transition" />
+            </p>
             <p className="text-[20px] font-semibold text-ink font-mono tabular-nums tracking-tight mt-1">
               {expiringBatches.length}
             </p>
             <p className="text-[11.5px] text-muted mt-1 truncate">
-              {expiringBatches.filter((b) => daysFromNow(b.expiryDate) < 0).length} expired batch(es)
+              {expiringBatches.filter((b) => daysFromNow(b.expiryDate) < 0).length} expired · Click for list
             </p>
           </div>
           <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${expiringBatches.length > 0 ? toneStyles.danger : toneStyles.ok}`}>
             <Clock className="w-4 h-4" />
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Charts row */}
@@ -510,6 +528,168 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
+      </Modal>
+
+      {/* Low / Out of Stock Items Modal */}
+      <Modal
+        open={lowStockModalOpen}
+        onClose={() => setLowStockModalOpen(false)}
+        title="Low / Out of Stock Items"
+        subtitle={`${lowStockItems.length} item(s) at or below minimum stock level (${lowStockItems.filter((i) => getTotalStock(i) <= 0).length} out of stock)`}
+        maxWidth="max-w-3xl"
+      >
+        <div className="space-y-4">
+          {lowStockItems.length === 0 ? (
+            <div className="p-8 text-center text-[13px] text-muted">
+              All items are healthy and above minimum stock levels!
+            </div>
+          ) : (
+            <div className="border border-line rounded-lg overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr>
+                      <th className="v-th">Item / SKU</th>
+                      <th className="v-th">Category</th>
+                      <th className="v-th text-right">Current</th>
+                      <th className="v-th text-right">Min Stock</th>
+                      <th className="v-th text-right">Shortfall</th>
+                      <th className="v-th">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...lowStockItems]
+                      .sort((a, b) => getTotalStock(a) - getTotalStock(b))
+                      .map((item) => {
+                        const qty = getTotalStock(item);
+                        const shortfall = Math.max(0, item.minStock - qty);
+                        return (
+                          <tr key={item.id} className="hover:bg-paper/60">
+                            <td className="v-td">
+                              <div className="font-medium text-ink">{item.name}</div>
+                              <div className="text-[11px] font-mono text-muted">{item.sku}</div>
+                            </td>
+                            <td className="v-td text-muted text-[12px]">{item.category}</td>
+                            <td className="v-td text-right font-mono font-semibold tabular-nums">
+                              {qty} {item.unit}
+                            </td>
+                            <td className="v-td text-right font-mono text-muted tabular-nums">
+                              {item.minStock} {item.unit}
+                            </td>
+                            <td className="v-td text-right font-mono text-danger font-semibold tabular-nums">
+                              -{shortfall} {item.unit}
+                            </td>
+                            <td className="v-td">
+                              {qty <= 0 ? (
+                                <span className="v-badge-danger">Out of Stock</span>
+                              ) : (
+                                <span className="v-badge-warn">Low Stock</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-line">
+            <Link
+              to="/items"
+              onClick={() => setLowStockModalOpen(false)}
+              className="v-btn-secondary"
+            >
+              Open Items & Catalog
+            </Link>
+            <Link
+              to="/purchase-orders"
+              onClick={() => setLowStockModalOpen(false)}
+              className="v-btn-primary"
+            >
+              Create PO to Restock <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Expiring ≤ 60 Days Batches Modal */}
+      <Modal
+        open={expiringModalOpen}
+        onClose={() => setExpiringModalOpen(false)}
+        title="Expiring ≤ 60 Days & Expired Batches"
+        subtitle={`${expiringBatches.length} batch(es) need attention (${expiringBatches.filter((b) => daysFromNow(b.expiryDate) < 0).length} already expired)`}
+        maxWidth="max-w-3xl"
+      >
+        <div className="space-y-4">
+          {expiringBatches.length === 0 ? (
+            <div className="p-8 text-center text-[13px] text-muted">
+              No batches are expiring within the next 60 days!
+            </div>
+          ) : (
+            <div className="border border-line rounded-lg overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr>
+                      <th className="v-th">Batch / Item</th>
+                      <th className="v-th">Godown</th>
+                      <th className="v-th">Expiry Date</th>
+                      <th className="v-th text-right">Qty</th>
+                      <th className="v-th text-right">Batch Value</th>
+                      <th className="v-th">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {expiringBatches.map((b) => {
+                      const item = state.items.find((i) => i.id === b.itemId);
+                      const godown = state.godowns.find((g) => g.id === b.godownId);
+                      const days = daysFromNow(b.expiryDate);
+                      return (
+                        <tr key={b.id} className="hover:bg-paper/60">
+                          <td className="v-td">
+                            <div className="font-medium text-ink">{item?.name || 'Item'}</div>
+                            <div className="text-[11px] font-mono text-muted">Batch: {b.batchNo}</div>
+                          </td>
+                          <td className="v-td text-muted text-[12px]">{godown?.code || '—'}</td>
+                          <td className="v-td text-[12px] font-medium text-ink whitespace-nowrap">
+                            {formatDate(b.expiryDate)}
+                          </td>
+                          <td className="v-td text-right font-mono font-semibold tabular-nums">
+                            {b.quantity} {item?.unit || ''}
+                          </td>
+                          <td className="v-td text-right font-mono tabular-nums">
+                            {formatINR(b.quantity * b.purchasePrice)}
+                          </td>
+                          <td className="v-td">
+                            {days < 0 ? (
+                              <span className="v-badge-danger">Expired ({Math.abs(days)}d ago)</span>
+                            ) : days <= 30 ? (
+                              <span className="v-badge-danger">In {days}d</span>
+                            ) : (
+                              <span className="v-badge-warn">In {days}d</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-line">
+            <Link
+              to="/batches"
+              onClick={() => setExpiringModalOpen(false)}
+              className="v-btn-primary"
+            >
+              Open Batches & Expiry <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       </Modal>
     </div>
